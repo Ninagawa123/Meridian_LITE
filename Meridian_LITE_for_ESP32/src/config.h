@@ -125,13 +125,13 @@
 #define MRD_SERVO_SLOTS 15  // Meridim配列の1系統あたりの最大接続サーボ数(デフォルトは15)
 
 // 各種ハードウェアのマウント有無
-#define MOUNT_SD      1           // SDカードリーダーの有無s(0:なし, 1:あり)
-#define MOUNT_IMUAHRS BNO055_AHRS // IMU/AHRSの搭載 NO_IMU, MPU6050_IMU, MPU9250_IMU, BNO055_AHRS, LSM6DSV16X_IMU
-#define MOUNT_PAD     PC          // ジョイパッドの搭載 PC, MERIMOTE, BLUERETRO, KRR5FH, WIIMOTE
+#define MOUNT_SD      0           // SDカードリーダーの有無s(0:なし, 1:あり)
+#define MOUNT_IMUAHRS NO_IMU // IMU/AHRSの搭載 NO_IMU, MPU6050_IMU, MPU9250_IMU, BNO055_AHRS, LSM6DSV16X_IMU
+#define MOUNT_PAD     PC          // ジョイパッドの搭載 PC, KRR5FH, WIIMOTE (MERIMOTE, BLUERETRO はLITE未対応. PCからの値をそのまま使う)
 
 // 動作モード
-#define MODE_ESP32_STANDALONE 0 // ESP32をボードに挿さず動作確認(0:NO, 1:YES)
-#define MRD_BOARD_SERVO_IF    1 // ボードのサーボUART回路(0:3ステートバッファ版 R系統TX17/RX16, 1:SN74LXC1T45版 R系統TX14/RX13)
+#define MODE_ESP32_STANDALONE 1 // ESP32をボードに挿さず動作確認(0:NO, 1:YES)
+#define MRD_BOARD_SERVO_IF    0 // ボードのサーボUART回路(0:3ステートバッファ版 R系統TX17/RX16, 1:SN74LXC1T45版 R系統TX14/RX13)
                                 // 1は受信中にTXの出力を切る. 送信エコーの有無はどちらも起動時に自動判定(ECHO_AUTO)
                                 // ※0はGPIO16/17を使うため, PSRAM付きのWROVER(env esp32wrover)では使えない
 #define MODE_UDP_RECEIVE      1 // PCからのデータ受信(0:OFF, 1:ON, 通常は1)
@@ -146,21 +146,21 @@
 // EEPROMの設定
 #define EEPROM_SIZE    2880 // 使用するEEPROMのサイズ(バイト). 1ページ=Meridim90の90語=180バイト. 2880で16ページ(P0-P15)
                             // 10200+p(読み出し)/10300+p(書き込み)はこのサイズに収まるページだけ. 540以上(P0-P2)が必須
-#define EEPROM_SET     0    // 起動時にEEPROMにconfig.hの内容をセット(mrd_eeprom_write)
+#define EEPROM_SET     1    // 起動時にEEPROMにconfig.hの内容をセット(mrd_eeprom_write)
                             // ※1なら起動のたびにP0-P2をconfig.hの値で書き直す(コンソールで保存したP1のトリム等も上書きされる)
                             //   EEPROMに保存した値を起動後も使うには EEPROM_SET 0, EEPROM_LOAD 1 にする
 #define EEPROM_PROTECT 0    // EEPROMの書き込み保護(0:保護しない, 1:書き込み禁止)
-#define EEPROM_LOAD    1    // 起動時にEEPROMのP1(サーボ設定)を諸設定にロードする(0:しない, 0以外:する)
+#define EEPROM_LOAD    0    // 起動時にEEPROMのP1(サーボ設定)を諸設定にロードする(0:しない, 0以外:する)
 #define EEPROM_DUMP    0   // 起動時のEEPROMデータのダンプ表示
 #define EEPROM_STYLE   Dec // 起動時のEEPROM内容のダンプ表示の書式(Bin,Hex,Dec)
 
 // 動作チェックモード
-#define CHECK_SD_RW     1 // 起動時のSDカードリーダーの読み書きチェック
-#define CHECK_EEPROM_RW 0 // 起動時に, EEPROMの各ページに印とチェックサムがあるか(書いたページか)を表示
+#define CHECK_SD_RW     0 // 起動時のSDカードリーダーの読み書きチェック
+#define CHECK_EEPROM_RW 1 // 起動時に, EEPROMの各ページに印とチェックサムがあるか(書いたページか)を表示
 
 // シリアルモニタリング
-#define MONITOR_FRAME_DELAY       1    // シリアルモニタでフレーム遅延時間を表示(0:OFF, 1:ON)
-#define MONITOR_UDP_TIMEOUT       1    // シリアルモニタでUDPの受信タイムアウトを表示(0:OFF, 1:ON. 多くても1秒に1回)
+#define MONITOR_FRAME_DELAY       0    // シリアルモニタでフレーム遅延時間を表示(0:OFF, 1:ON)
+#define MONITOR_UDP_TIMEOUT       1    // シリアルモニタでUDPの受信タイムアウトを表示(0:OFF, 1:ON. 多くても5秒に1回)
 #define MONITOR_FLOW              0    // シリアルモニタでフローを表示(0:OFF, 1:ON)
 #define MONITOR_ERR_SERVO         0    // シリアルモニタでサーボエラーを表示(0:OFF, 1:ON)
 #define MONITOR_ERR_ALL           0    // 全経路の受信エラー率を表示
@@ -226,14 +226,14 @@
 // 43: KOICS3 (KONDO_ICS 3.5 / 3.6),    44: KOPMX (KONDO_PMX, RS-485変換経由)
 // 51: JRXBUS (JRPROPO_XBUS),          71: HTCHSR (Hitec_HSR)
 // 61: FTCSTS (FEETECH_STS),            62: FTCSCS (FEETECH_SCS) ※STSとSCSは別物. 同じ系統に両方あれば位置を交互に読む
-#define MOUNT_SERVO_TYPE_L 43 // L系統のコマンドサーボの種類
-#define MOUNT_SERVO_TYPE_R 43 // R系統のコマンドサーボの種類
+#define MOUNT_SERVO_TYPE_L 0 // L系統のコマンドサーボの種類
+#define MOUNT_SERVO_TYPE_R 0 // R系統のコマンドサーボの種類
 
 // サーボ関連設定
-#define SERVO_BAUDRATE_L    1250000 // L系統のサーボの通信速度bps(ICS:1250000, FEETECH:1000000, DXL:サーボの設定値(AXは1M, MX/RXは57600), FUTABA:460800推奨, XBUS:250000, HITEC:19200, PMX:3000000推奨)
-#define SERVO_BAUDRATE_R    1250000 // R系統のサーボの通信速度bps(ICS:1250000, FEETECH:1000000, DXL:サーボの設定値(AXは1M, MX/RXは57600), FUTABA:460800推奨, XBUS:250000, HITEC:19200, PMX:3000000推奨)
-#define SERVO_TIMEOUT_L     2       // L系統のサーボ返信待ちのタイムアウト時間(ms)
-#define SERVO_TIMEOUT_R     2       // R系統のサーボ返信待ちのタイムアウト時間(ms)
+#define SERVO_BAUDRATE_L    115200 // L系統のサーボの通信速度bps(ICS:1250000, FEETECH:1000000, DXL:サーボの設定値(AXは1M, MX/RXは57600), FUTABA:460800推奨, XBUS:250000, HITEC:19200, PMX:3000000推奨)
+#define SERVO_BAUDRATE_R    115200 // R系統のサーボの通信速度bps(ICS:1250000, FEETECH:1000000, DXL:サーボの設定値(AXは1M, MX/RXは57600), FUTABA:460800推奨, XBUS:250000, HITEC:19200, PMX:3000000推奨)
+#define SERVO_TIMEOUT_L     4       // L系統のサーボ返信待ちのタイムアウト時間(ms)
+#define SERVO_TIMEOUT_R     4       // R系統のサーボ返信待ちのタイムアウト時間(ms)
 #define SERVO_LOST_ERR_WAIT 6       // 連続何フレームサーボ信号をロストしたら異常とするか
 #define SERVO_STEP_MAX      15.0     // 1フレームあたりの指令値の最大変化量(degree)
 #define SERVO_UNMOUNT_REPLY 0       // マウントしていないサーボのスロットへの返信値(0:0を返す, 1:受信した値をそのまま返す)
@@ -285,17 +285,17 @@
 // 61: FTCSTS (FEETECH_STS),            62: FTCSCS (FEETECH_SCS) ※STSとSCSは別物. 同じ系統に両方あれば位置を交互に読む
 // ※UARTのサーボは系統の種類(MOUNT_SERVO_TYPE_L/R)と同じもの(FEETECHは61/62)にする. 1/11はPWMの対応表で使う
 int IXL_MT[IXL_MAX] = {
-    43, // [00]Head Yaw
-    43, // [01]Left Shoulder Pitch
-    43, // [02]Left Shoulder Roll
-    43, // [03]Left Elbow Yaw
-    43, // [04]Left Elbow Pitch
-    43, // [05]Left Hip Yaw
-    43, // [06]Left Hip Roll
-    43, // [07]Left Hip Pitch
-    43, // [08]Left Knee Pitch
-    43, // [09]Left Ankle Pitch
-    43, // [10]Left Ankle Roll
+    0, // [00]None
+    0, // [01]None
+    0, // [02]None
+    0, // [03]None
+    0, // [04]None
+    0, // [05]None
+    0, // [06]None
+    0, // [07]None
+    0, // [08]None
+    0, // [09]None
+    0, // [10]None
     0, // [11]None
     0, // [12]None
     0, // [13]None
@@ -311,17 +311,17 @@ int IXL_MT[IXL_MAX] = {
 // 61: FTCSTS (FEETECH_STS),            62: FTCSCS (FEETECH_SCS) ※STSとSCSは別物. 同じ系統に両方あれば位置を交互に読む
 // ※UARTのサーボは系統の種類(MOUNT_SERVO_TYPE_L/R)と同じもの(FEETECHは61/62)にする. 1/11はPWMの対応表で使う
 int IXR_MT[IXR_MAX] = {
-    43, // [00]Waist Yaw
-    43, // [01]Right Shoulder Pitch
-    43, // [02]Right Shoulder Roll
-    43, // [03]Right Elbow Yaw
-    43, // [04]Right Elbow Pitch
-    43, // [05]Right Hip Yaw
-    43, // [06]Right Hip Roll
-    43, // [07]Right Hip Pitch
-    43, // [08]Right Knee Pitch
-    43, // [09]Right Ankle Pitch
-    43, // [10]Right Ankle Roll
+    0, // [00]None
+    0, // [01]None
+    0, // [02]None
+    0, // [03]None
+    0, // [04]None
+    0, // [05]None
+    0, // [06]None
+    0, // [07]None
+    0, // [08]None
+    0, // [09]None
+    0, // [10]None
     0, // [11]None
     0, // [12]None
     0, // [13]None
@@ -330,17 +330,17 @@ int IXR_MT[IXR_MAX] = {
 
 // L系統のコード上のサーボIndexに対し, 実際に呼び出すハードウェアのID番号
 int IXL_ID[IXL_MAX] = {
-    0, // [00]Head Yaw
-    1, // [01]Left Shoulder Pitch
-    2, // [02]Left Shoulder Roll
-    3, // [03]Left Elbow Yaw
-    4, // [04]Left Elbow Pitch
-    5, // [05]Left Hip Yaw
-    6, // [06]Left Hip Roll
-    7, // [07]Left Hip Pitch
-    8, // [08]Left Knee Pitch
-    9, // [09]Left Ankle Pitch
-    10, // [10]Left Ankle Roll
+    0, // [00]None
+    1, // [01]None
+    2, // [02]None
+    3, // [03]None
+    4, // [04]None
+    5, // [05]None
+    6, // [06]None
+    7, // [07]None
+    8, // [08]None
+    9, // [09]None
+    10, // [10]None
     0, // [11]None
     0, // [12]None
     0, // [13]None
@@ -349,17 +349,17 @@ int IXL_ID[IXL_MAX] = {
 
 // R系統のコード上のサーボIndexに対し, 実際に呼び出すハードウェアのID番号
 int IXR_ID[IXR_MAX] = {
-    0, // [00]Waist Yaw
-    1, // [01]Right Shoulder Pitch
-    2, // [02]Right Shoulder Roll
-    3, // [03]Right Elbow Yaw
-    4, // [04]Right Elbow Pitch
-    5, // [05]Right Hip Yaw
-    6, // [06]Right Hip Roll
-    7, // [07]Right Hip Pitch
-    8, // [08]Right Knee Pitch
-    9, // [09]Right Ankle Pitch
-    10, // [10]Right Ankle Roll
+    0, // [00]None
+    1, // [01]None
+    2, // [02]None
+    3, // [03]None
+    4, // [04]None
+    5, // [05]None
+    6, // [06]None
+    7, // [07]None
+    8, // [08]None
+    9, // [09]None
+    10, // [10]None
     0, // [11]None
     0, // [12]None
     0, // [13]None
@@ -368,17 +368,17 @@ int IXR_ID[IXR_MAX] = {
 
 // L系統のサーボ回転方向補正(1:変更なし, -1:逆転)
 int IXL_CW[IXL_MAX] = {
-    1, // [00]Head Yaw
-    -1, // [01]Left Shoulder Pitch
-    1, // [02]Left Shoulder Roll
-    1, // [03]Left Elbow Yaw
-    1, // [04]Left Elbow Pitch
-    1, // [05]Left Hip Yaw
-    -1, // [06]Left Hip Roll
-    -1, // [07]Left Hip Pitch
-    1, // [08]Left Knee Pitch
-    1, // [09]Left Ankle Pitch
-    1, // [10]Left Ankle Roll
+    1, // [00]None
+    1, // [01]None
+    1, // [02]None
+    1, // [03]None
+    1, // [04]None
+    1, // [05]None
+    1, // [06]None
+    1, // [07]None
+    1, // [08]None
+    1, // [09]None
+    1, // [10]None
     -1, // [11]None
     -1, // [12]None
     -1, // [13]None
@@ -387,17 +387,17 @@ int IXL_CW[IXL_MAX] = {
 
 // R系統のサーボ回転方向補正(1:変更なし, -1:逆転)
 int IXR_CW[IXR_MAX] = {
-    1, // [00]Waist Yaw
-    1, // [01]Right Shoulder Pitch
-    1, // [02]Right Shoulder Roll
-    1, // [03]Right Elbow Yaw
-    1, // [04]Right Elbow Pitch
-    1, // [05]Right Hip Yaw
-    -1, // [06]Right Hip Roll
-    1, // [07]Right Hip Pitch
-    1, // [08]Right Knee Pitch
-    1, // [09]Right Ankle Pitch
-    1, // [10]Right Ankle Roll
+    1, // [00]None
+    1, // [01]None
+    1, // [02]None
+    1, // [03]None
+    1, // [04]None
+    1, // [05]None
+    1, // [06]None
+    1, // [07]None
+    1, // [08]None
+    1, // [09]None
+    1, // [10]None
     -1, // [11]None
     -1, // [12]None
     -1, // [13]None
@@ -406,17 +406,17 @@ int IXR_CW[IXR_MAX] = {
 
 // L系統のトリム値(degree)
 float IXL_TRIM[IXL_MAX] = {
-    0.00, // [00]Head Yaw
-    -24.72, // [01]Left Shoulder Pitch
-    -101.02, // [02]Left Shoulder Roll
-    0.00, // [03]Left Elbow Yaw
-    89.46, // [04]Left Elbow Pitch
-    0.00, // [05]Left Hip Yaw
-    0.00, // [06]Left Hip Roll
-    -19.36, // [07]Left Hip Pitch
-    -78.43, // [08]Left Knee Pitch
-    -18.81, // [09]Left Ankle Pitch
-    0.00, // [10]Left Ankle Roll
+    0.00, // [00]None
+    0.00, // [01]None
+    0.00, // [02]None
+    0.00, // [03]None
+    0.00, // [04]None
+    0.00, // [05]None
+    0.00, // [06]None
+    0.00, // [07]None
+    0.00, // [08]None
+    0.00, // [09]None
+    0.00, // [10]None
     0.00, // [11]None
     0.00, // [12]None
     0.00, // [13]None
@@ -425,17 +425,17 @@ float IXL_TRIM[IXL_MAX] = {
 
 // R系統のトリム値(degree)
 float IXR_TRIM[IXR_MAX] = {
-    0.00, // [00]Waist Yaw
-    3.00, // [01]Right Shoulder Pitch
-    -87.11, // [02]Right Shoulder Roll
-    0.00, // [03]Right Elbow Yaw
-    91.10, // [04]Right Elbow Pitch
-    0.00, // [05]Right Hip Yaw
-    0.00, // [06]Right Hip Roll
-    -14.51, // [07]Right Hip Pitch
-    -70.45, // [08]Right Knee Pitch
-    -9.25, // [09]Right Ankle Pitch
-    0.00, // [10]Right Ankle Roll
+    0.00, // [00]None
+    0.00, // [01]None
+    0.00, // [02]None
+    0.00, // [03]None
+    0.00, // [04]None
+    0.00, // [05]None
+    0.00, // [06]None
+    0.00, // [07]None
+    0.00, // [08]None
+    0.00, // [09]None
+    0.00, // [10]None
     0.00, // [11]None
     0.00, // [12]None
     0.00, // [13]None
@@ -760,7 +760,7 @@ int PCA9685_SLOT[2][16] = {
 
 #endif // __MERIDIAN_CONFIG__
 
-/*MERIDIAN_LAST_PRESET "KHR_3HV"*/
+/*MERIDIAN_LAST_PRESET "ESP32_TEST"*/
 
 /*MERIDIAN_PRESETS_BEGIN
 {
@@ -772,11 +772,11 @@ int PCA9685_SLOT[2][16] = {
       "MRD_L_ORIGIDX": 20,
       "MRD_R_ORIGIDX": 50,
       "MRD_SERVO_SLOTS": 15,
-      "MOUNT_SD": 1,
+      "MOUNT_SD": 0,
       "MOUNT_IMUAHRS": "NO_IMU",
       "MOUNT_PAD": "PC",
       "MOUNT_INA226": 0,
-      "MODE_ESP32_STANDALONE": 0,
+      "MODE_ESP32_STANDALONE": 1,
       "MRD_BOARD_SERVO_IF": "0",
       "MODE_UDP_RECEIVE": 1,
       "MODE_UDP_SEND": 1,
@@ -1206,6 +1206,8 @@ int PCA9685_SLOT[2][16] = {
       "Serial Monitoring",
       "I2C / SPI / Serial Settings",
       "Joypad Settings",
+      "Servo Settings",
+      "Servo Arrays (MT / ID / CW / TRIM)",
       "PWM Servos",
       "Servo Link"
     ]
@@ -1221,6 +1223,7 @@ int PCA9685_SLOT[2][16] = {
       "MOUNT_SD": 0,
       "MOUNT_IMUAHRS": "NO_IMU",
       "MOUNT_PAD": "PC",
+      "MOUNT_INA226": 0,
       "MODE_ESP32_STANDALONE": 0,
       "MRD_BOARD_SERVO_IF": "1",
       "MODE_UDP_RECEIVE": 1,
@@ -1233,7 +1236,9 @@ int PCA9685_SLOT[2][16] = {
       "EEPROM_DUMP": 0,
       "EEPROM_STYLE": "Dec",
       "CHECK_SD_RW": 0,
+      "CHECK_EEPROM_RW": 0,
       "MONITOR_FRAME_DELAY": 1,
+      "MONITOR_UDP_TIMEOUT": 1,
       "MONITOR_FLOW": 0,
       "MONITOR_ERR_SERVO": 0,
       "MONITOR_ERR_ALL": 0,
@@ -1245,6 +1250,9 @@ int PCA9685_SLOT[2][16] = {
       "SPI0_SPEED": 30000000,
       "SERIAL_PC_BPS": 921600,
       "SERIAL_PC_TIMEOUT": 2000,
+      "INA226_ADDR": 64,
+      "INA226_SHUNT_MOHM": 100,
+      "INA226_INTERVAL": 10,
       "PAD_INIT_TIMEOUT": 10000,
       "PAD_INTERVAL": 10,
       "PAD_BUTTON_MERGE": 1,
@@ -1277,7 +1285,6 @@ int PCA9685_SLOT[2][16] = {
       "PCA9685_OSC_HZ": 25000000,
       "MODE_ETHER": 0,
       "MODE_FIXED_IP": 0,
-      "CHECK_EEPROM_RW": 0,
       "EEPROM_PROTECT": 0
     },
     "servoArrays": {
@@ -1660,7 +1667,7 @@ int PCA9685_SLOT[2][16] = {
       "UDP_FAILSAFE_MS": 0,
       "UDP_SELF_SPEED": 60,
       "EEPROM_SIZE": 2880,
-      "EEPROM_SET": 0,
+      "EEPROM_SET": 1,
       "EEPROM_LOAD": 1,
       "EEPROM_DUMP": 0,
       "EEPROM_STYLE": "Dec",
@@ -2068,7 +2075,6 @@ int PCA9685_SLOT[2][16] = {
       "SERVO_LINK": []
     },
     "collapsed": [
-      "Hardware Mount",
       "Meridim Basic Settings",
       "Serial Monitoring",
       "I2C / SPI / Serial Settings",
@@ -2080,4 +2086,4 @@ int PCA9685_SLOT[2][16] = {
 }
 MERIDIAN_PRESETS_END*/
 
-/*MERIDIAN_COLLAPSED ["Hardware Mount","Meridim Basic Settings","Serial Monitoring","I2C / SPI / Serial Settings","Joypad Settings","PWM Servos","Servo Link"]*/
+/*MERIDIAN_COLLAPSED ["EEPROM Settings","Meridim Basic Settings","Check Mode","Serial Monitoring","I2C / SPI / Serial Settings","Joypad Settings","Servo Settings","Servo Arrays (MT / ID / CW / TRIM)","PWM Servos","Servo Link"]*/
