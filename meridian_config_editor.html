@@ -1431,21 +1431,6 @@
       }
     }
 
-    @media (prefers-reduced-motion: reduce) {
-
-      .splash-logo *,
-      .splash-hint {
-        animation: none !important;
-      }
-
-      .ml-packet,
-      .splash-fx,
-      .ml-echo1,
-      .ml-echo2 {
-        display: none;
-      }
-    }
-
     .file-input {
       display: none;
     }
@@ -3068,7 +3053,7 @@
     function splash_watch() {
       const sparks_tmp = [...document.querySelectorAll('.ml-spark')];
       const glows_tmp = [...document.querySelectorAll('.ml-glow')];
-      if (!sparks_tmp.length || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      if (!sparks_tmp.length) return;
       // a page may start sound only after a click or a key on it (autoplay rule of the browsers)
       const unlock_tmp = () => {
         if (is_cfg_loaded()) return;
