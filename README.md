@@ -1,20 +1,21 @@
-# Meridian_LITE v1.1.3
+# Meridian_LITE v1.4.0
 
-Meridian_LITEは, ロボットのリアルタイムなデジタルツイン化を実現するMeridian(meridian flow system)の一部です.
+Meridian_LITEは, ロボットのリアルタイムなデジタルツイン化を実現するMeridian flow systemの一部です.
 ESP32等のwifi付きマイコンボードに当リポジトリのファイルを書き込み, ロボットに搭載して使用します.
 センサーやサーボを制御しながら, PC等のデバイスとロボットの状態情報を100Hzの頻度で共有することができるようになります.  
 
 <img width="100%" alt="Meridian flow system lite" src="https://raw.githubusercontent.com/Ninagawa123/Meridian_LITE/main/docs/images/Meridian_flowsystem_lite.png">
 
-## Meridian とは
+## Meridian flow systemとは
 
 システムの中核は[**Meridim90**](https://ninagawa123.github.io/Meridian_info/#Protocol/Meridim90/overview90/) というコンパクトで汎用的なデータ配列です.
 このデータ配列が中間プロトコルとしてデバイス間を高速に循環することで, リアルタイムな状態データの共有を実現します.
-Meridim90の介在により, メーカーの異なる複数のコマンドサーボやセンサ, UnityやROSなど既存のさまざまな開発環境やシミュレータが共存, 連携できるようになるのが大きな強みです.
+Meridim90の介在により, メーカーの異なる複数のコマンドサーボやセンサ, Mujoco, ROSなど既存のさまざまな開発環境やシミュレータと共存, 連携できるようになるのが大きな強みです.    
+Meridim配列を扱うシステム全体を総称してMeridian flow system, 略称でMeridianと呼んでいます.    
 
 [![sync](https://img.youtube.com/vi/4ymSV_Dot-U/0.jpg)](https://www.youtube.com/watch?v=4ymSV_Dot-U)
 
-Meridian_LITE は、その ESP32（ESP32-DevKitC）版です。
+Meridian_LITE は、その ESP32（ESP32-DevKitC）版です.  
 Meridianはオープンソースプロジェクトとして2021年に開始し, 現在も様々なハードウェア, ソフトウェアへの対応を進めています.
 
 <br><hr>  
@@ -33,10 +34,10 @@ Meridian_LITEの動作確認にあたり,
 それ以外の部分はなるべく全て解説するようにします.  
     
 ## 動作テスト用の準備物
-- [ESP32-DevKitC](https://www.espressif.com/en/products/devkits/esp32-devkitc/overview) (マイコンボード, ([Espressifの正規品](https://www.espressif.com/en/products/devkits/esp32-devkitc/overview)を使用してください.　マイコンがESP32-WROOM-32のものはそのまま動作しますが, ESP32-WROVER-EではMeridian_LITEV1.2.0以上, もしくはトラブルシュートの修正が必要です. )  
+- [ESP32-DevKitC](https://www.espressif.com/en/products/devkits/esp32-devkitc/overview) (マイコンボード, ([Espressifの正規品](https://www.espressif.com/en/products/devkits/esp32-devkitc/overview)を使用してください.　 v1.4.0 からESP32-WROOM-32に加えESP32-WROVER-Eに対応しました. )  
 - WiFi付きPC (Windows, Mac, Ubuntu のいずれか)  
 - WiFiアクセスポイント (2.4Ghz通信対応)  
-- USBケーブル (ESP32devkitCとPCを接続するためのもの)
+- USBケーブル (ESP32devkitCとPCを接続するためのもの)  
 - [PlatformIO](https://platformio.org/) 開発およびボード書き込み用のアプリケーション  
 - python環境  
 
@@ -54,9 +55,7 @@ PlatformIOを起動し, 「Platformes」の検索窓で「ESP32」を検索し�
   
 <img width="300" alt="GettingStarted_1" src="./docs/images/GettingStarted_1.png">
   
-「Espressif 32」が見つかるので, バージョン「6.12.0」をインストールします.  
-古いバージョンではwifi関連がうまく動かない可能性が高いです.  
-    
+「Espressif 32」が見つかるので, バージョン「7.1.3」をインストールします.      
 ## ファイルをDLする  
 <img width="400" alt="GettingStarted_Download" src="./docs/images/GettingStarted_Download.png">
 このサイトの右上の「Code」からzip形式などを選択してDLして適切な場所に解凍します.   
@@ -65,7 +64,10 @@ PlatformIOを起動し, 「Platformes」の検索窓で「ESP32」を検索し�
 ## ワークスペースを開く  
 VSCodeのファイルメニューから「ファイルでワークスペースをフォルダを開く...」を選択し, 先ほど準備したMeridian_LITE(Meridian_LITE-main)の中にある「Meridian_LITE_for_ESP32」→「Meridian_LITE_for_ESP32.code-workspace」を開きます.  
 必要なライブラリはファイルを開く際にVSCode上で自動でインストールされます.  
-制限モード(VSCodeの画面上部に注意書きとリンクが現れる)の場合は「Manage」リンクから制限を解除することでPlatfromIOが導入されます.  
+
+
+
+Tips : 制限モード(VSCodeの画面上部に注意書きとリンクが現れる)の場合は「Manage」リンクから制限を解除することでPlatfromIOが導入されます.  
     
 ### keys.hの修正  
 keys.h内の  
@@ -86,7 +88,13 @@ ubuntu : ターミナルでip aコマンド<br>
 mac : 画面右上のwifiアイコンから"ネットワーク"環境設定...<br>
 で確認できます.  
 </details>
-  
+
+<details>
+<summary>通信速度を向上する</summary>
+PCの接続先も5Ghz帯ではなく2.4Ghz帯に接続することで、Meridian通信の品質が向上する場合があります.<br>
+wifiルーター内で5Ghzから2.4Ghzに変換するわずかな時間をカットできるためです.  
+</details>
+
 ### config.hの修正  
 ESP32-DevKitC単独動作テスト用に, config.hの設定を下記のように書き換えます.  
   
@@ -94,7 +102,7 @@ ESP32-DevKitC単独動作テスト用に, config.hの設定を下記のように
 ...
 // 各種ハードウェアのマウント有無
 #define MOUNT_SD      0      // SDカードリーダーの有無 (0:なし, 1:あり)
-#define MOUNT_IMUAHRS NO_IMU // IMU/AHRSの搭載 NO_IMU, MPU6050_IMU, MPU9250_IMU, BNO055_AHRS
+#define MOUNT_IMUAHRS NO_IMU // IMU/AHRSの搭載 NO_IMU, MPU6050_IMU, MPU9250_IMU, BNO055_AHRS, LSM6DSV16X_IMU
 #define MOUNT_PAD     PC     // ジョイパッドの搭載 PC, MERIMOTE, BLUERETRO, KRR5FH, WIIMOTE
 
 // 動作モード
@@ -246,11 +254,12 @@ meridian_config_editor.htmlのPreset:KHR-3HVにはき22軸版の基本的な値�
 ...
 // 各種ハードウェアのマウント有無
 #define MOUNT_SD      0      // SDカードリーダーの有無 (0:なし, 1:あり)
-#define MOUNT_IMUAHRS NO_IMU // IMU/AHRSの搭載 NO_IMU, MPU6050_IMU, MPU9250_IMU, BNO055_AHRS
+#define MOUNT_IMUAHRS NO_IMU // IMU/AHRSの搭載 NO_IMU, MPU6050_IMU, MPU9250_IMU, BNO055_AHRS, LSM6DSV16X_IMU
 #define MOUNT_PAD     KRR5FH // ジョイパッドの搭載 PC, MERIMOTE, BLUERETRO, KRR5FH, WIIMOTE
 
 // 動作モード
 #define MODE_ESP32_STANDALONE 0 // ESP32をボードに挿さず動作確認（0:NO, 1:YES）
+#define MRD_BOARD_SERVO_IF    1 // ボードのサーボUART回路（0:3ステートバッファ版, 1:SN74LXC1T45版）
 #define MODE_UDP_RECEIVE      1 // PCからのデータ受信（0:OFF, 1:ON, 通常は1）
 #define MODE_UDP_SEND         1 // PCへのデータ送信（0:OFF, 1:ON, 通常は1）
 ...
@@ -267,6 +276,14 @@ int IXR_MT[IXR_MAX] = {... // サーボを設定している箇所に43, それ�
 ...
 
 ```
+
+### ボードの版と通信まわりの設定（v1.4.0）
+- `MRD_BOARD_SERVO_IF`: お使いのボードの回路に合わせます. `1`（既定）は SN74LXC1T45 版（R系統 TX=14 / RX=13, 受信中は TX の出力を切る）, `0` は旧3ステートバッファ版（R系統 TX=17 / RX=16）. 送信エコーの有無はどちらも起動時に自動判定します. `0` は GPIO16/17 を使うため, env `esp32wrover`（PSRAM付き）ではビルドエラーになります.
+- `PIN_RESET_LAN`: W5500 のリセットは配線なし（`-1`）が既定です. 配線した場合は空きの GPIO を設定してください（14 は SN74LXC1T45 版の R系統 TX と重なります）.
+- `UDP_FAILSAFE_MS`: `0`（既定）で無効. 1以上にすると, PCから正しいフレームがその時間（ms）届かないとき全サーボのコマンドを 0（脱力）にし, 届けば元に戻ります.
+- WiFi はボードが `WIFI_SEND_IP` から届いたパケットだけを受け付けます. 受信バッファに溜まったフレームは捨てずに, 届いた順に1フレームに1つずつ読みます（重複や遅れて届いた古いフレームはシーケンス番号で見分けて使いません）. 起動時に WiFi につながらなくても動作を続け, 数秒ごとに再接続を試みます（切れている間はエラーLEDが点灯）.
+- フレームの処理が `FRAME_DURATION` 内に終わらなかったときは, 返信のエラービット 11 を立ててエラーLEDを点灯し, 遅れた分は次のフレームで取り戻します（`MONITOR_FRAME_DELAY 1` で遅れをシリアルに表示）.
+- EEPROM は 16 ページ（`EEPROM_SIZE 2880`）. コンソールの EEPROM パネルからページの読み出し（10200+p）, 書き込み（10300+p）, ボードの再起動（10400）ができます. **`EEPROM_SET 1` にすると起動のたびに P0〜P2 を config.h の値で書き直します（既定は `EEPROM_SET 0`. 保存した値を起動後も使うには `EEPROM_SET 0`, `EEPROM_LOAD 1`）.** 詳しくは [docs/EEPROM_LAYOUT.md](docs/EEPROM_LAYOUT.md) の「0. LITE 1.4.0 のファームの実装」.
 
 ### ESP32-DevKitCへのアップロード
 PCとボードをUSBで接続し, 内容をマイコンにアップロードしてください.  
@@ -356,7 +373,7 @@ config.hにて「#define MOUNT_PAD WIIMOTE」と設定してボードにアッ�
   
 # バージョン更新履歴  
 
-### 2026.11.03 v1.1.3  
+### 2026.11.03 v1.4.0  
 htmlでのConfig.h編集に対応.  
 各メーカーのサーボに対応.  
 その他, v1.2.0の要素を導入.  
@@ -451,13 +468,14 @@ ESP32DevKitCをボードを装着し, コードをを書き込みます.
 │   ├── mrd_disp.h     // メッセージ関連<br>
 │   ├── mrd_bt_pad.h   // リモコンパッド関連<br>
 │   ├── mrd_sd.h       // SDメモリ関連<br>
-│   ├── mrd_servo.h    // サーボ処理<br>
+│   ├── mrd_servo.h    // サーボ処理（各プロトコル層の振り分け）<br>
 │   ├── mrd_wifi.h     // WiFi関連<br>
 │   ├── mrd_wire0.h    // I2C関連<br>
 │   ├── mrd_util.h     // 細かい関数<br>
 │   └── mrd_module     // モジュールディレクトリ<br>
 │       ├── mv_firstIK.h    // 簡易IK関連（未定義）<br>
 │       ├── mv_motionplay.h // モーション再生（未定義）<br>
+│       ├── sv_base.h       // サーボ通信の土台（半二重UART・送受信・ステッパー・共通部品）<br>
 │       ├── sv_dxl2.h       // ダイナミクセル制御（未定義）<br>
 │       ├── sv_ftbrx.h      // 双葉サーボ制御（未定義）<br>
 │       ├── sv_ftc.h        // Feetechサーボ制御（未定義）<br>
@@ -469,7 +487,7 @@ ESP32DevKitCをボードを装着し, コードをを書き込みます.
 
 <details>
 <summary>フローチャート</summary>
-<img width="600" alt="Meridian_Unity" src="./docs/images/Meridian_Lite_flowchart_20240721.png">
+<img width="600" alt="Meridian_Lite_flowchart" src="./docs/images/Meridian_Lite_flowchart_v1.4.0.png">
 </details>
 
 
