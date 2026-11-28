@@ -12,315 +12,252 @@
 //==================================================================================================
 //  コマンド処理
 //==================================================================================================
+// Meridimの[0]が1-999ならMeridimの長さ(通常のフレーム. 既定は90). それ以外はコマンド.
+// フレームの中の3か所(第1群: [3], 第2群: [6], 第3群: [11])で, それぞれの群のコマンドを実行する.
 
-/// @brief サーボのトリムと回転方向を変えても, いまの姿勢(サーボ側の角度)が変わらないように,
-///        指令値・前回の値・前回の指令値を新しいトリムと回転方向の角度に換算して設定する.
-///        サーボ側の角度 = トリム + 回転方向 × 角度(mrd_servo_deg2pos, mrd.Deg2Krs と同じ).
-/// @param a_tgt 指令値, a_tgt_past 前回の値, a_cmd_past 前回の指令値(degree. 書き換える).
-/// @param a_trim トリム(degree. 書き換える), a_cw 回転方向(書き換える).
-/// @param a_new_trim 新しいトリム(degree), a_new_cw 新しい回転方向.
-void mrd_servo_retrim(float &a_tgt, float &a_tgt_past, float &a_cmd_past, float &a_trim, int &a_cw, float a_new_trim,
-                      int a_new_cw) {
-  const int new_cw_tmp = (a_new_cw < 0) ? -1 : 1;
-  a_tgt = (a_trim + a_cw * a_tgt - a_new_trim) * new_cw_tmp;
-  a_tgt_past = (a_trim + a_cw * a_tgt_past - a_new_trim) * new_cw_tmp;
-  a_cmd_past = (a_trim + a_cw * a_cmd_past - a_new_trim) * new_cw_tmp;
-  a_trim = a_new_trim;
-  a_cw = new_cw_tmp;
-}
+// 第1群の各コマンドの処理(mrd_mcmd_exec_1 から呼ぶ. 説明は各関数の @brief)
 
-/// @brief 全サーボの目標値を原点(角度0)にする. 前回の指令値も0にし, 次のフレームの変化量の制限で戻らないようにする.
-void mrd_servo_targets_home(Meridim90Union &a_meridim, ServoParam &a_sv) {
+/// @brief MCMD_ERR_CLEAR_SERVO_ID (10004) 通信エラーサーボIDのクリア.
+///        エラーの数とサーボの状態(つながっていない印)を消す. まだつながっていなければ, また数え直して印が付く
+static bool mrd_cmd1_err_clear_servo_id(ServoParam &a_sv, HardwareSerial &a_serial) {
   for (int i = 0; i < MRD_SERVO_SLOTS; i++) {
-    a_meridim.sval[MRD_L_ORIGIDX + 1 + i * 2] = 0; // L系統の目標値を原点に
-    a_meridim.sval[MRD_R_ORIGIDX + 1 + i * 2] = 0; // R系統の目標値を原点に
-    a_sv.ixl_tgt_past[i] = a_sv.ixl_tgt[i];        // 前回のdegreeをキープ
-    a_sv.ixr_tgt_past[i] = a_sv.ixr_tgt[i];
-    a_sv.ixl_tgt[i] = 0;
-    a_sv.ixr_tgt[i] = 0;
-    a_sv.ixl_cmd_past[i] = 0;
-    a_sv.ixr_cmd_past[i] = 0;
+    a_sv.m_ixl_err[i] = 0;
+    a_sv.m_ixr_err[i] = 0;
+    a_sv.m_ixl_stat[i] = 0;
+    a_sv.m_ixr_stat[i] = 0;
   }
+  a_serial.printf("cmd: reset servo error id.[%d]\n", MCMD_ERR_CLEAR_SERVO_ID);
+  return true;
 }
 
-/// @brief Master Commandの第1群を実行する. 受信コマンドに基づき, 異なる処理を行う.
-/// @param a_meridim 実行したいコマンドの入ったMeridim配列.(参照渡し)
-/// @param a_flg_exe Meridimの受信成功判定フラグ.
-/// @param a_sv サーボパラメータの構造体.(参照渡し)
-/// @return コマンドを実行した場合はtrue, しなかった場合はfalseを返す.
-bool execute_master_command_1(Meridim90Union &a_meridim, bool a_flg_exe, ServoParam &a_sv, HardwareSerial &a_serial) {
-  if (!a_flg_exe) {
+/// @brief MCMD_EEPROM_PCTOBOARD_DATA0 + p (10300-10315) 受信した[2]-[87]をEEPROMのページpに書く.
+///        返信の[0]は, 書けたら 10300+p のまま, 書けなければ MCMD_NAK.
+///        P1(サーボのスロット)はトリムと回転方向をすぐ反映する(いまの姿勢を保つ. マウントとIDは再起動後).
+///        フレームのサーボのスロットは main.cpp [3-1] で最後のサーボの指令に戻し, 目標値を原点(新しいトリムの位置)にする
+static bool mrd_cmd1_eeprom_write_page(int a_page, Meridim90Union &a_meridim, ServoParam &a_sv,
+                                       HardwareSerial &a_serial) {
+  const short master_tmp = a_meridim.sval[MRD_MASTER];
+  flg.m_cnt_frame_reset = true; // 書き込みは1フレームより長くかかることがある
+  if (!mrd_eeprom_write_page(a_page, a_meridim.sval, a_serial)) {
+    a_serial.printf("cmd: write EEPROM page P%d failed.[%d]\n", a_page, master_tmp);
+    a_meridim.sval[MRD_MASTER] = MCMD_NAK;
     return false;
   }
-  // コマンド[90]: 1~999は MeridimのLength. デフォルトは90
+  a_serial.printf("cmd: write EEPROM page P%d succeed.[%d]\n", a_page, master_tmp);
+  if (a_page == 1) {
+    mrd_eeprom_servo_trims_apply(a_sv, a_meridim.sval); // フレームの[2]-[87]はP1と同じ並び
+  }
+  return true;
+}
 
-  // コマンド:MCMD_ERR_CLEAR_SERVO_ID (10004) 通信エラーサーボIDのクリア
-  if (a_meridim.sval[MRD_MASTER] == MCMD_ERR_CLEAR_SERVO_ID) {
-    a_meridim.bval[MRD_ERR_l] = 0;
-    for (int i = 0; i < IXL_MAX; i++) {
-      a_sv.ixl_err[i] = 0;
+/// @brief MCMD_BOARD_RESTART (10400) ボードを再起動する. 受信したフレームの全サーボのスロットのコマンドが0の
+///        ときだけ受け付け, 返信([0]は MCMD_ACK)を送った後で再起動する(main.cpp [1-2]).
+///        受け付けないときは返信の[0]が10400のまま(コンソールは「再起動しなかった」と表示する)
+static bool mrd_cmd1_board_restart(Meridim90Union &a_meridim, HardwareSerial &a_serial) {
+  for (int i = 0; i < MRD_SERVO_SLOTS; i++) {
+    if (a_meridim.sval[MRD_L_ORIGIDX + i * 2] != 0 || a_meridim.sval[MRD_R_ORIGIDX + i * 2] != 0) {
+      a_serial.printf("cmd: restart refused: the commands of all servo slots must be 0.[%d]\n", MCMD_BOARD_RESTART);
+      return false;
     }
-    for (int i = 0; i < IXR_MAX; i++) {
-      a_sv.ixr_err[i] = 0;
+  }
+  a_serial.printf("cmd: restart the board after the reply.[%d]\n", MCMD_BOARD_RESTART);
+  a_meridim.sval[MRD_MASTER] = MCMD_ACK;
+  flg.m_board_restart = true;
+  return true;
+}
+
+/// @brief MCMD_EEPROM_SAVE_TRIM (10101) 受信したサーボの設定ワードとトリムをEEPROMのP1に書く.
+///        書けなければ返信の[0]を MCMD_NAK にする. 書けたら設定をすぐ反映する(10102 や再起動を待たずに使う).
+///        フレームのサーボのスロットは main.cpp [3-1] で最後のサーボの指令に戻し, 目標値を原点(新しいトリムの位置)にする
+static bool mrd_cmd1_eeprom_save_trim(Meridim90Union &a_meridim, ServoParam &a_sv, HardwareSerial &a_serial) {
+  a_serial.printf("cmd: set EEPROM data from current trim.[%d]\n", MCMD_EEPROM_SAVE_TRIM);
+  flg.m_cnt_frame_reset = true; // 書き込みは1フレームより長くかかることがある
+
+  // いまのP1を土台にする(使っていないスロットと, サーボのスロット以外の語を消さないため).
+  // P1に印とチェックサムがなければ(未書き込み, 消去状態, 壊れている)土台は0にする(docs/EEPROM_LAYOUT.md)
+  int16_t words_tmp[MRD_EEP_PAGE_WORDS] = {0};
+  if (!mrd_eeprom_read_page(1, words_tmp) || !mrd_eeprom_page_valid(1, words_tmp)) {
+    memset(words_tmp, 0, sizeof(words_tmp));
+  }
+  // 使っているスロットの設定ワードとトリム(P1の並び: L系統は[20+i*2]と[21+i*2], R系統は[50]から)
+  for (int i = 0; i < a_sv.m_num_max; i++) {
+    for (int k = 0; k < 2; k++) {
+      words_tmp[MRD_L_ORIGIDX + i * 2 + k] = a_meridim.sval[MRD_L_ORIGIDX + i * 2 + k];
+      words_tmp[MRD_R_ORIGIDX + i * 2 + k] = a_meridim.sval[MRD_R_ORIGIDX + i * 2 + k];
     }
-    String msg_tmp = "cmd: reset servo error id.[" + String(MCMD_ERR_CLEAR_SERVO_ID) + "]";
-    Serial.println(msg_tmp);
-    return true;
+  }
+  if (!mrd_eeprom_write_page(1, words_tmp, a_serial)) {
+    a_serial.println("write EEPROM failed.");
+    a_meridim.sval[MRD_MASTER] = MCMD_NAK;
+    return false;
+  }
+  a_serial.println("write EEPROM succeed.");
+  mrd_eeprom_servo_stg_apply(a_sv, words_tmp, true); // いまの姿勢を保つ
+  return true;
+}
+
+/// @brief Master Commandの第1群を実行する(受信直後, サーボの目標値を作る前).
+/// @param a_meridim 実行したいコマンドの入ったMeridim配列(参照渡し).
+/// @param a_rcvd Meridimを正しく受信できたか.
+/// @param a_sv サーボパラメータの構造体(参照渡し).
+/// @param a_serial 表示に使うシリアル.
+/// @return コマンドを実行した場合はtrue, しなかった(または失敗した)場合はfalseを返す.
+bool mrd_mcmd_exec_1(Meridim90Union &a_meridim, bool a_rcvd, ServoParam &a_sv, HardwareSerial &a_serial) {
+  if (!a_rcvd) {
+    return false;
+  }
+  const short master_tmp = a_meridim.sval[MRD_MASTER];
+
+  if (master_tmp == MCMD_ERR_CLEAR_SERVO_ID) {
+    return mrd_cmd1_err_clear_servo_id(a_sv, a_serial);
   }
 
   // コマンド:MCMD_BOARD_TRANSMIT_ACTIVE (10005) UDP受信の通信周期制御をボード側主導に(デフォルト)
-  if (a_meridim.sval[MRD_MASTER] == MCMD_BOARD_TRANSMIT_ACTIVE) {
-    flg.udp_board_passive = false; // UDP送信をアクティブモードに
-    flg.count_frame_reset = true;  // フレームの管理時計をリセットフラグをセット
+  // LITEはボード主導の周期だけなので, フレームの管理時計をリセットするだけ
+  if (master_tmp == MCMD_BOARD_TRANSMIT_ACTIVE) {
+    flg.m_cnt_frame_reset = true; // フレームの管理時計のリセットフラグをセット
+    a_serial.printf("cmd: board-led cycle (the only mode of LITE).[%d]\n", MCMD_BOARD_TRANSMIT_ACTIVE);
     return true;
+  }
+
+  const int write_page_tmp = master_tmp - MCMD_EEPROM_PCTOBOARD_DATA0;
+  if (write_page_tmp >= 0 && write_page_tmp < MRD_EEP_PAGES) {
+    return mrd_cmd1_eeprom_write_page(write_page_tmp, a_meridim, a_sv, a_serial);
+  }
+
+  if (master_tmp == MCMD_BOARD_RESTART) {
+    return mrd_cmd1_board_restart(a_meridim, a_serial);
   }
 
   // コマンド:MCMD_EEPROM_ENTER_WRITE (10009) EEPROMの書き込みモードスタート
-  if (a_meridim.sval[MRD_MASTER] == MCMD_EEPROM_ENTER_WRITE) {
-    flg.eeprom_write_mode = true; // 書き込みモードのフラグをセット
-    flg.count_frame_reset = true; // フレームの管理時計をリセットフラグをセット
+  // LITEはページを直接書く(10300+p)ので, フレームの管理時計をリセットするだけ
+  if (master_tmp == MCMD_EEPROM_ENTER_WRITE) {
+    flg.m_cnt_frame_reset = true; // フレームの管理時計のリセットフラグをセット
     return true;
   }
 
-  // コマンド:MCMD_EEPROM_SAVE_TRIM (10101) EEPROMに現在のサーボ値をTRIM値として書き込む
-  if (a_meridim.sval[MRD_MASTER] == MCMD_EEPROM_SAVE_TRIM) {
-    String msg_tmp = "cmd: set EEPROM data from current trim.[" + String(MCMD_EEPROM_SAVE_TRIM) + "]";
-    Serial.println(msg_tmp);
-
-    // いまのEEPROMの内容を土台にする(サーボのスロット以外の語と, 使っていないスロットを消さないため)
-    UnionEEPROM array_tmp = mrd_eeprom_read();
-
-    // a_serial.println("a_meridim:");
-    // for (int i = 0; i < 90; i++) {
-    //   a_serial.print(a_meridim.sval[i]);
-    //   a_serial.print(", ");
-    // }
-    // a_serial.println();
-
-    // サーボの設定情報をsaval[1]にコピー
-    for (int i = 0; i < a_sv.num_max; i++) {
-      array_tmp.saval[1][20 + i * 2] = a_meridim.sval[20 + i * 2];
-      array_tmp.saval[1][21 + i * 2] = a_meridim.sval[21 + i * 2];
-      array_tmp.saval[1][50 + i * 2] = a_meridim.sval[50 + i * 2]; // - int(sv.ixl_trim[i] * 100);
-      array_tmp.saval[1][51 + i * 2] = a_meridim.sval[51 + i * 2]; // - int(sv.ixr_trim[i] * 100);
-    }
-
-    // a_serial.println("array_tmp:");
-    // for (int i = 0; i < 90; i++) {
-    //   a_serial.print(array_tmp.saval[1][i]);
-    //   a_serial.print(", ");
-    // }
-    // a_serial.println();
-
-    // 書き込みデータの作成と書き込み
-    if (mrd_eeprom_write(array_tmp, EEPROM_PROTECT, a_serial)) {
-      a_serial.println("write EEPROM succeed.");
-    } else {
-      a_serial.println("write EEPROM failed.");
-      return false;
-    }
-
-    // 保存した設定(マウント, ID, 回転方向, トリム)をいまの設定にも反映する(10102 や再起動を待たずに使う).
-    // 保存したトリムの位置が新しい原点になるので, 目標値を原点にする(フレームのサーボのスロットは main.cpp で戻す)
-    mrd_eeprom_servo_words_apply(a_sv, array_tmp.saval[1]);
-    mrd_servo_targets_home(a_meridim, a_sv);
-    return true;
+  if (master_tmp == MCMD_EEPROM_SAVE_TRIM) {
+    return mrd_cmd1_eeprom_save_trim(a_meridim, a_sv, a_serial);
   }
 
-  // コマンド:MCMD_EEPROM_LOAD_TRIM (10102) EEPROMからTRIM値を読み込んで設定
-  if (a_meridim.sval[MRD_MASTER] == MCMD_EEPROM_LOAD_TRIM) {
-    // EEPROMのデータを展開する
-    mrd_eeprom_load_servosettings(a_sv, true, Serial);
-
-    // サーボをEEPROMのTRIM値で補正されたHOME(原点)に移動する
-    mrd_servo_targets_home(a_meridim, a_sv);
-
-    // サーボ動作を実行する
-    if (!MODE_ESP32_STANDALONE) {
-      mrd_servo_drive_lite(a_meridim, MOUNT_SERVO_TYPE_L, MOUNT_SERVO_TYPE_R, a_sv);
-    }
-
-    flg.count_frame_reset = true; // フレームの管理時計をリセットフラグをセット
+  // コマンド:MCMD_EEPROM_LOAD_TRIM (10102) EEPROMのP1からサーボの設定(トリムなど)を読み込んで設定
+  // いまの姿勢は保つ. 新しいトリムの位置へは, PCからの目標値で(SERVO_STEP_MAX の制限のもとで)動く
+  if (master_tmp == MCMD_EEPROM_LOAD_TRIM) {
+    mrd_eeprom_servo_stg_load(a_sv, true, true, a_serial);
     return true;
   }
-
   return false;
 }
 
-/// @brief Master Commandの第2群を実行する. 受信コマンドに基づき, 異なる処理を行う.
-/// @param a_meridim 実行したいコマンドの入ったMeridim配列.(参照渡し)
-/// @param a_flg_exe Meridimの受信成功判定フラグ.
-/// @param a_sv サーボパラメータの構造体.(参照渡し)
+// 第2群の各コマンドの処理(mrd_mcmd_exec_2 から呼ぶ. 説明は各関数の @brief)
+
+/// @brief MCMD_SENSOR_ALL_CALIB(10003) IMU/AHRSのロール・ピッチ・ヨーを現在値を原点としてリセット.
+static bool mrd_cmd2_sensor_all_calib(HardwareSerial &a_serial) {
+  portENTER_CRITICAL(&ahrs_mux); // Core0 のセンサのタスクと同じ組の値を使う
+  ahrs.m_roll_origin = ahrs.m_roll_source;
+  ahrs.m_pitch_origin = ahrs.m_pitch_source;
+  ahrs.m_yaw_origin = ahrs.m_yaw_source;
+  portEXIT_CRITICAL(&ahrs_mux);
+  a_serial.printf("cmd: calibrate sensor's roll, pitch and yaw.[%d]\n", MCMD_SENSOR_ALL_CALIB);
+  return true;
+}
+
+/// @brief MCMD_BOARD_STOP_DURING (10008) ボードの処理を meridim[MRD_STOP_MS_IDX] ミリ秒だけ止める.
+static bool mrd_cmd2_board_stop_during(const Meridim90Union &a_meridim, HardwareSerial &a_serial) {
+  const int stop_ms_tmp = a_meridim.sval[MRD_STOP_MS_IDX];
+  a_serial.printf("cmd: stop ESP32's processing during %d ms.[%d]\n", stop_ms_tmp, MCMD_BOARD_STOP_DURING);
+  if (stop_ms_tmp > 0) {
+    delay(stop_ms_tmp);
+  }
+  flg.m_cnt_frame_reset = true; // フレームの管理時計のリセットフラグをセット
+  return true;
+}
+
+/// @brief Master Commandの第2群を実行する(センサとリモコンを読んだ後, サーボの目標値を作る前).
+/// @param a_meridim 実行したいコマンドの入ったMeridim配列(参照渡し).
+/// @param a_rcvd Meridimを正しく受信できたか.
+/// @param a_sv サーボパラメータの構造体(参照渡し. 今は使わない).
+/// @param a_serial 表示に使うシリアル.
 /// @return コマンドを実行した場合はtrue, しなかった場合はfalseを返す.
-bool execute_master_command_2(Meridim90Union &a_meridim, bool a_flg_exe, ServoParam &a_sv, HardwareSerial &a_serial) {
-  if (!a_flg_exe) {
+bool mrd_mcmd_exec_2(Meridim90Union &a_meridim, bool a_rcvd, ServoParam &a_sv, HardwareSerial &a_serial) {
+  (void)a_sv;
+  if (!a_rcvd) {
     return false;
   }
-  // コマンド[90]: 1~999は MeridimのLength. デフォルトは90
+  const short master_tmp = a_meridim.sval[MRD_MASTER];
 
-  // コマンド:[0] 全サーボ脱力
-  if (a_meridim.sval[MRD_MASTER] == 0) {
-    mrd_servo_all_off(s_udp_meridim);
+  // コマンド:[0] 全サーボ脱力(毎フレーム届くので表示はしない)
+  if (master_tmp == MCMD_TORQUE_ALL_OFF) {
+    mrd_servo_all_off(a_meridim, false);
     return true;
   }
-
-  // コマンド:[1] サーボオン 通常動作
 
   // コマンド:MCMD_SENSOR_YAW_CALIB(10002) IMU/AHRSのヨー軸リセット
-  if (a_meridim.sval[MRD_MASTER] == MCMD_SENSOR_YAW_CALIB) {
-    ahrs.yaw_origin = ahrs.yaw_source;
-    String msg_tmp = "cmd: caliblate sensor's yaw.[" + String(MCMD_SENSOR_YAW_CALIB) + "]";
-    Serial.println(msg_tmp);
+  if (master_tmp == MCMD_SENSOR_YAW_CALIB) {
+    portENTER_CRITICAL(&ahrs_mux);
+    ahrs.m_yaw_origin = ahrs.m_yaw_source;
+    portEXIT_CRITICAL(&ahrs_mux);
+    a_serial.printf("cmd: calibrate sensor's yaw.[%d]\n", MCMD_SENSOR_YAW_CALIB);
     return true;
   }
 
-  // コマンド:MCMD_SENSOR_ALL_CALIB(10003) IMU/AHRSのロール・ピッチ・ヨーを現在値を原点としてリセット
-  if (a_meridim.sval[MRD_MASTER] == MCMD_SENSOR_ALL_CALIB) {
-    ahrs.roll_origin = ahrs.roll_source;
-    ahrs.pitch_origin = ahrs.pitch_source;
-    ahrs.yaw_origin = ahrs.yaw_source;
-    String msg_tmp = "cmd: caliblate sensor's roll, pitch and yaw.[" + String(MCMD_SENSOR_ALL_CALIB) + "]";
-    Serial.println(msg_tmp);
-    return true;
+  if (master_tmp == MCMD_SENSOR_ALL_CALIB) {
+    return mrd_cmd2_sensor_all_calib(a_serial);
   }
 
   // コマンド:MCMD_BOARD_TRANSMIT_PASSIVE (10006) UDP受信の通信周期制御をPC側主導に(SSH的な動作)
-  if (a_meridim.sval[MRD_MASTER] == MCMD_BOARD_TRANSMIT_PASSIVE) {
-    flg.udp_board_passive = true; // UDP送信をパッシブモードに
-    flg.count_frame_reset = true; // フレームの管理時計をリセットフラグをセット
-    String msg_tmp = "cmd: enter passive mode.[" + String(MCMD_BOARD_TRANSMIT_PASSIVE) + "]";
-    Serial.println(msg_tmp);
+  // LITEでは未対応. ボード主導の周期のままで, フレームの管理時計をリセットするだけ
+  if (master_tmp == MCMD_BOARD_TRANSMIT_PASSIVE) {
+    flg.m_cnt_frame_reset = true; // フレームの管理時計のリセットフラグをセット
+    a_serial.printf("cmd: passive mode is not supported by LITE; keep the board-led cycle.[%d]\n",
+                    MCMD_BOARD_TRANSMIT_PASSIVE);
     return true;
   }
 
-  // コマンド:MCMD_FRAMETIMER_RESET) (10007) フレームカウンタを現在時刻にリセット
-  if (a_meridim.sval[MRD_MASTER] == MCMD_FRAMETIMER_RESET) {
-    flg.count_frame_reset = true; // フレームの管理時計をリセットフラグをセット
+  // コマンド:MCMD_FRAMETIMER_RESET (10007) フレームカウンタを現在時刻にリセット
+  if (master_tmp == MCMD_FRAMETIMER_RESET) {
+    flg.m_cnt_frame_reset = true; // フレームの管理時計のリセットフラグをセット
     return true;
   }
 
-  // コマンド:MCMD_BOARD_STOP_DURING (10008) ボードの末端処理を指定時間だけ止める.
-  if (a_meridim.sval[MRD_MASTER] == MCMD_BOARD_STOP_DURING) {
-    flg.stop_board_during = true; // ボードの処理停止フラグをセット
-    // ボードの末端処理をmeridim[2]ミリ秒だけ止める.
-
-    String msg_tmp = "cmd: stop ESP32's processing during " + String(int(a_meridim.sval[MRD_STOP_FRAMES])) + " ms.[" + String(MCMD_BOARD_TRANSMIT_PASSIVE) + "]";
-    Serial.println(msg_tmp);
-
-    for (int i = 0; i < int(a_meridim.sval[MRD_STOP_FRAMES]); i++) {
-      delay(1);
-    }
-    flg.stop_board_during = false; // ボードの処理停止フラグをクリア
-    flg.count_frame_reset = true;  // フレームの管理時計をリセットフラグをセット
-    return true;
+  if (master_tmp == MCMD_BOARD_STOP_DURING) {
+    return mrd_cmd2_board_stop_during(a_meridim, a_serial);
   }
   return false;
 }
 
-/// @brief Master Commandの第3群を実行する. 受信コマンドに基づき, 異なる処理を行う.
-/// @param a_meridim 実行したいコマンドの入ったMeridim配列.(参照渡し)
-/// @param a_flg_exe Meridimの受信成功判定フラグ.
-/// @param a_sv サーボパラメータの構造体.(参照渡し)
+/// @brief Master Commandの第3群を実行する(サーボを動かして返信を作った後). 返信の内容を書き換えるコマンド.
+/// @param a_meridim 実行したいコマンドの入ったMeridim配列(参照渡し).
+/// @param a_rcvd Meridimを正しく受信できたか.
+/// @param a_sv サーボパラメータの構造体(参照渡し).
+/// @param a_serial 表示に使うシリアル.
 /// @return コマンドを実行した場合はtrue, しなかった場合はfalseを返す.
-bool execute_master_command_3(Meridim90Union &a_meridim, bool a_flg_exe, ServoParam &a_sv, HardwareSerial &a_serial) {
-  if (!a_flg_exe) {
+bool mrd_mcmd_exec_3(Meridim90Union &a_meridim, bool a_rcvd, ServoParam &a_sv, HardwareSerial &a_serial) {
+  if (!a_rcvd) {
     return false;
   }
-  // コマンド[90]: 1~999は MeridimのLength. デフォルトは90
+  const short master_tmp = a_meridim.sval[MRD_MASTER];
 
-  // コマンド:[0] 全サーボ脱力
-  if (a_meridim.sval[MRD_MASTER] == 0) {
-    mrd_servo_all_off(a_meridim);
+  // コマンド:MCMD_START_TRIM_SETTING (10100) TRIM設定のスタート(Meridian_console連携)
+  // EEPROMのP1(トリムと回転方向など)をRAMに読み込み, いまの姿勢のまま新しいトリムに換算する.
+  // サーボは, PCが送る目標値(位置0 = トリムの位置)へ SERVO_STEP_MAX の制限のもとで動く. P1をPCに返す
+  if (master_tmp == MCMD_START_TRIM_SETTING) {
+    mrd_eeprom_servo_stg_load(a_sv, true, true, a_serial);
+    mrd_eeprom_page_to_meridim(1, a_meridim); // P1の[2]-[87]. [0]は10201
+    a_serial.printf("cmd: enter trim setting mode and send EEPROM[1][*] to PC.[%d]\n", MCMD_START_TRIM_SETTING);
     return true;
   }
 
-  // コマンド:[1] サーボオン 通常動作
-
-  // コマンド:MCMD_START_TRIM_SETTIN (10100) TRIM設定のスタート(Meridian_console連携)
-  if (a_meridim.sval[MRD_MASTER] == MCMD_START_TRIM_SETTING) {
-
-    // EEPROMのデータを展開する
-    mrd_eeprom_load_servosettings(a_sv, true, Serial);
-
-    // サーボをEEPROMのTRIM値で補正されたHOME(原点)に移動する
-    mrd_servo_targets_home(a_meridim, a_sv);
-
-    // サーボ動作を実行する
-    if (!MODE_ESP32_STANDALONE) {
-      mrd_servo_drive_lite(a_meridim, MOUNT_SERVO_TYPE_L, MOUNT_SERVO_TYPE_R, a_sv);
+  // コマンド:MCMD_EEPROM_BOARDTOPC_DATA0 + p (10200-10215) EEPROMのページpの[2]-[87]をボードからPCにMeridimで送信する
+  // EEPROM_SIZE に収まらないページは MCMD_NAK を返す
+  const int read_page_tmp = master_tmp - MCMD_EEPROM_BOARDTOPC_DATA0;
+  if (read_page_tmp >= 0 && read_page_tmp < MRD_EEP_PAGES) {
+    if (!mrd_eeprom_page_to_meridim(read_page_tmp, a_meridim)) {
+      a_meridim.sval[MRD_MASTER] = MCMD_NAK;
+      a_serial.printf("cmd: EEPROM page P%d is out of EEPROM_SIZE.[%d]\n", read_page_tmp, master_tmp);
+      return false;
     }
-
-    // サーボのTRIM値をゼロリセットする. 指令値はいまの姿勢のまま, TRIM値0の角度(これまでのTRIM値の位置)に換算する
-    for (int i = 0; i < MRD_SERVO_SLOTS; i++) {
-      mrd_servo_retrim(a_sv.ixl_tgt[i], a_sv.ixl_tgt_past[i], a_sv.ixl_cmd_past[i], a_sv.ixl_trim[i], a_sv.ixl_cw[i], 0,
-                       a_sv.ixl_cw[i]);
-      mrd_servo_retrim(a_sv.ixr_tgt[i], a_sv.ixr_tgt_past[i], a_sv.ixr_cmd_past[i], a_sv.ixr_trim[i], a_sv.ixr_cw[i], 0,
-                       a_sv.ixr_cw[i]);
-    }
-
-    // サーボ動作を実行する. サーボはTRIM値を0としつつ, tgtとしてこれまでのTRIM値の角度をキープする
-    if (!MODE_ESP32_STANDALONE) {
-      mrd_servo_drive_lite(a_meridim, MOUNT_SERVO_TYPE_L, MOUNT_SERVO_TYPE_R, a_sv); // サーボ動作を実行する
-    }
-
-    // サーボの設定値とTRIM値をPCに送信する
-    UnionEEPROM array_tmp = mrd_eeprom_read();
-    for (int i = 0; i < MRDM_LEN; i++) {
-      a_meridim.sval[i] = array_tmp.saval[1][i];
-    }
-    a_meridim.sval[MRD_MASTER] = MCMD_EEPROM_BOARDTOPC_DATA1;
-
-    a_serial.println("send:");
-    for (int i = 0; i < MRDM_LEN; i++) {
-      a_serial.print(a_meridim.sval[i]);
-      a_serial.print(",");
-    }
-    a_serial.println();
-
-    String msg_tmp = "cmd: enter trim setting mode and send EEPROM[1][*] to PC.[" + String(MCMD_START_TRIM_SETTING) + "]";
-    Serial.println(msg_tmp);
-    return true;
-  }
-
-  // コマンド:MCMD_EEPROM_BOARDTOPC_DATA2(10200) EEPROMの[0][*]をボードからPCにMeridimで送信する
-  if (a_meridim.sval[MRD_MASTER] == MCMD_EEPROM_BOARDTOPC_DATA0) {
-    // eepromをs_meridimに代入する
-    UnionEEPROM array_tmp = mrd_eeprom_read();
-    for (int i = 0; i < MRDM_LEN; i++) {
-      a_meridim.sval[i] = array_tmp.saval[0][i];
-    }
-    a_meridim.sval[MRD_MASTER] = MCMD_EEPROM_BOARDTOPC_DATA0;
-
-    String msg_tmp = "cmd: enter trim setting mode and send EEPROM[0][*] to PC.[" + String(MCMD_EEPROM_BOARDTOPC_DATA0) + "]";
-    Serial.println(msg_tmp);
-    return true;
-  }
-
-  // コマンド:MCMD_EEPROM_BOARDTOPC_DATA2(10201) EEPROMの[1][*]をボードからPCにMeridimで送信する
-  if (a_meridim.sval[MRD_MASTER] == MCMD_EEPROM_BOARDTOPC_DATA1) {
-    // eepromをs_meridimに代入する
-    UnionEEPROM array_tmp = mrd_eeprom_read();
-    for (int i = 0; i < MRDM_LEN; i++) {
-      a_meridim.sval[i] = array_tmp.saval[1][i];
-    }
-    a_meridim.sval[MRD_MASTER] = MCMD_EEPROM_BOARDTOPC_DATA1;
-
-    String msg_tmp = "cmd: enter trim setting mode and send EEPROM[1][*] to PC.[" + String(MCMD_EEPROM_BOARDTOPC_DATA1) + "]";
-    Serial.println(msg_tmp);
-    return true;
-  }
-
-  // コマンド:MCMD_EEPROM_BOARDTOPC_DATA2(10202) EEPROMの[2][*]をボードからPCにMeridimで送信する
-  if (a_meridim.sval[MRD_MASTER] == MCMD_EEPROM_BOARDTOPC_DATA2) {
-    // eepromをs_meridimに代入する
-    UnionEEPROM array_tmp = mrd_eeprom_read();
-    for (int i = 0; i < MRDM_LEN; i++) {
-      a_meridim.sval[i] = array_tmp.saval[2][i];
-    }
-    a_meridim.sval[MRD_MASTER] = MCMD_EEPROM_BOARDTOPC_DATA2;
-
-    String msg_tmp = "cmd: enter trim setting mode and send EEPROM[2][*] to PC.[" + String(MCMD_EEPROM_BOARDTOPC_DATA2) + "]";
-    Serial.println(msg_tmp);
+    a_serial.printf("cmd: send EEPROM page P%d to PC.[%d]\n", read_page_tmp, master_tmp);
     return true;
   }
 

@@ -13,8 +13,8 @@
 //  各動作計算モジュールへの分岐
 //------------------------------------------------------------------------------------
 
-/// @brief モーション初期化のためのスタブ関数. 現在は何も行わず, 常にfalseを返す.
-/// @param a_meridim モーションデータを保持するMeridim配列.
+/// @brief モーション初期化用のスタブ関数. 何もせず, 常にfalseを返す.
+/// @param a_meridim モーションデータを持つMeridim配列.
 /// @return 常にfalseを返す.
 bool mrd_move_init(Meridim90Union a_meridim) { return false; }
 

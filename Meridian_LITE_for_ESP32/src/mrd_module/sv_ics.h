@@ -3,51 +3,53 @@
 
 #include "config.h"
 #include "main.h"
-#include "mrd_servo.h" // 半二重UARTバスと共通処理. 本ファイルは mrd_servo.h から読み込まれる
-#include "sv_util.h"   // 各プロトコル層の共通部品
+#include "sv_base.h" // サーボ通信の土台と共通部品. 本ファイルは mrd_servo.h から読み込まれる
 
 #include <IcsBaseClass.h>
 
+/// @brief IDが範囲内(IcsBaseClass の MIN_ID-MAX_ID)か.
+inline bool mrd_ics_id_valid(int a_id) { return a_id >= IcsBaseClass::MIN_ID && a_id <= IcsBaseClass::MAX_ID; }
+
 //==================================================================================================
-//  KONDO ICS プロトコル層 (半二重UARTバス上で動作)
+//  KONDO ICS プロトコル層 (半二重UART上で動作)
 //==================================================================================================
 //
 // 対象: KRS-2552, KRS-3301, KRS-4031 等の ICS3.5 / 3.6 サーボ(近藤科学 ICS3.5/3.6 ソフトウェアマニュアル).
 //
 // 通信: 8E1(パリティ偶数). 通信速度は 115200 / 625000 / 1250000bps(サーボの設定に合わせる).
-// 位置命令: 0x80+ID, 位置H(7bit), 位置L(7bit) の3バイト → 返信も3バイト(現在位置). 位置0は脱力.
+// 位置命令: 0x80+ID, 位置H(7bit), 位置L(7bit) の3バイト. 返信も3バイトで現在位置が入る. 位置0は脱力.
 // 1フレームの処理: 各サーボに位置命令を1回ずつ送り, 返信の現在位置を反映する(トルクOFFのサーボは脱力の命令).
 // 位置値: 7500が中央(0deg), 3500〜11500 = ±135deg. 角度の変換は Meridian ライブラリ(mrd.Deg2Krs / mrd.Krs2Deg).
-// 注意: 命令にチェックサムがないため, 他の種類のサーボと同じ系統に混在させない.
+// 命令にチェックサムがないため, 他の種類のサーボと同じ系統に混在させない.
 
 /// @brief IcsBaseClassの送受信をMrdHalfDuplexUartに委譲するICSクラス.
-///        setPos, setFree, getKrrAllData等はIcsBaseClassのものをそのまま使用する.
+///        setPos, setFree, getKrrAllData 等は IcsBaseClass のものを使う.
 class IcsHalfDuplexClass : public IcsBaseClass {
 public:
   /// @brief コンストラクタ.
-  /// @param a_bus 使用する半二重UARTバス.
+  /// @param a_uart 使用する半二重UART.
   /// @param a_baud ICSの通信速度(115200, 625000, 1250000bps).
-  IcsHalfDuplexClass(MrdHalfDuplexUart &a_bus, unsigned long a_baud)
-      : m_bus(a_bus), m_baud(a_baud) {}
+  IcsHalfDuplexClass(MrdHalfDuplexUart &a_uart, unsigned long a_baud)
+      : m_uart(a_uart), m_baud(a_baud) {}
 
   /// @brief 通信速度を設定し直す(起動時に EEPROM の設定を反映するため). begin() の前に呼ぶ.
-  void set_baud(unsigned long a_baud) { m_baud = a_baud; }
+  void set_baud_cfg(unsigned long a_baud) { m_baud = a_baud; }
 
-  /// @brief ICS用のフレーム形式(8E1)でバスを開始する.
-  bool begin() { return m_bus.begin(m_baud, SERIAL_8E1); }
+  /// @brief ICS用のフレーム形式(8E1)でUARTを開始する.
+  bool begin() { return m_uart.begin(m_baud, SERIAL_8E1); }
 
   bool synchronize(byte *a_tx_buf, byte a_tx_len, byte *a_rx_buf, byte a_rx_len) override {
-    return m_bus.transfer(a_tx_buf, a_tx_len, a_rx_buf, a_rx_len);
+    return m_uart.xfer(a_tx_buf, a_tx_len, a_rx_buf, a_rx_len);
   }
 
-  /// @brief 半二重UARTバス(並行送受信用).
-  MrdHalfDuplexUart &bus() { return m_bus; }
+  /// @brief 半二重UART(並行送受信用).
+  MrdHalfDuplexUart &uart() { return m_uart; }
 
   /// @brief 系統の参照に渡す状態(ICSは位置命令の返信が現在位置のため, トルク状態の記憶は使わない).
   MrdServoLineState m_state;
 
 private:
-  MrdHalfDuplexUart &m_bus;
+  MrdHalfDuplexUart &m_uart;
   unsigned long m_baud;
 };
 
@@ -55,46 +57,21 @@ private:
 //  KONDO ICSサーボ関連の処理
 //==================================================================================================
 
-/// @brief ICSサーボの応答(ポジション値)をエラー処理して角度に変換する.
-/// @param a_val サーボから返ったポジション値(-1:返信なし)
-/// @param a_tgt_past 前回のサーボの目標位置
-/// @param a_trim サーボの補正値
-/// @param a_cw サーボの回転方向補正値
-/// @param a_err_cnt サーボのエラーカウント
-/// @param a_stat サーボのステータス
-/// @return 角度(degree)
-float mrd_ics_result2deg(int a_val, float a_tgt_past, float a_trim, int a_cw, int &a_err_cnt,
-                         uint16_t &a_stat) {
-  int val_tmp = a_val;
-  if (val_tmp == -1) { // サーボからの返信信号を受け取れなかった場合
-    val_tmp = mrd.Deg2Krs(a_tgt_past, a_trim, a_cw);
-    a_err_cnt++;
-    if (a_err_cnt >= SERVO_LOST_ERR_WAIT) { // 一定以上の連続エラーで通信不能とみなす
-      a_err_cnt = SERVO_LOST_ERR_WAIT;
-      a_stat = 1;
-    }
-  } else {
-    a_err_cnt = 0;
-    a_stat = 0;
-  }
-
-  return mrd.Krs2Deg(val_tmp, a_trim, a_cw);
-}
-
 //------------------------------------------------------------------------------------
 //  パラメータ系コマンド (番号と値の形式は tasks/servo_param_plan.md)
 //------------------------------------------------------------------------------------
 //
-// 読み出し: 0xA0+ID, サブコマンド(1:ストレッチ, 2:スピード, 3:電流値, 4:温度値, 5:現在位置[ICS3.6]) → 0x20+ID, SC, 値
-// 書き込み: 0xC0+ID, サブコマンド(1〜4), 値 → 0x40+ID, SC, 値. RAMのみで電源を切ると戻る(ソフトウェアマニュアルv2.9).
-// EEPROM: 0xA0+ID, 0 → 0x20+ID, 0, 64バイト / 0xC0+ID, 0, 64バイト → 0x40+ID, 0. 1バイトに4bitずつ(上位が先).
-//         64バイト一括でしか書けないため, 読んで1項目だけ変えて書き戻す. 読み出しはRAMの内容を返すため,
-//         そのまま書き戻すとRAMの値(ストレッチ等)が保存される(35: ROM保存).
+// SC(サブコマンド): 1:ストレッチ, 2:スピード, 3:電流値, 4:温度値, 5:現在位置(ICS3.6).
+// 読み出し: 0xA0+ID, SC を送り, 返信は 0x20+ID, SC, 値.
+// 書き込み: 0xC0+ID, SC(1〜4), 値 を送り, 返信は 0x40+ID, SC, 値. RAMのみで, 電源を切ると戻る(ソフトウェアマニュアルv2.9).
+// EEPROM: 読み出しは 0xA0+ID, 0 で, 返信は 0x20+ID, 0, 64バイト. 書き込みは 0xC0+ID, 0, 64バイト で, 返信は 0x40+ID, 0.
+//         1バイトに4bitずつ入る(上位が先). 64バイト一括でしか書けないので, 読んで1項目だけ変えて書き戻す.
+//         読み出しはRAMの内容を返すため, そのまま書き戻すとRAMの値(ストレッチ等)が保存される(35: ROM保存).
 
 #define ICS_EEPROM_LEN        64 // EEPROMのデータ長(4bitずつ)
-#define ICS_EEPROM_TIMEOUT_MS 50 // EEPROM書き込みの返信待ち(マニュアルに記載なし. 余裕を持たせる)
+#define ICS_EEPROM_TIMEOUT_MS 50 // EEPROM書き込みの返信待ち(マニュアルに記載がないので余裕を持たせる)
 
-/// @brief 温度の表(ソフトウェアマニュアル: 30=100℃, 47=90℃, 60=80℃, 75=70℃, 87=60℃. 値が小さいほど高温).
+/// @brief 温度値と℃の表(ソフトウェアマニュアルより). 値が小さいほど高温.
 static const int16_t ICS_TEMP_TABLE[][2] = {{30, 100}, {47, 90}, {60, 80}, {75, 70}, {87, 60}};
 
 /// @brief ICSの温度値を℃にする(表の折れ線で補間, 表の外は端の傾きで延長).
@@ -120,14 +97,14 @@ inline int mrd_ics_temp2raw(int a_temp) {
 }
 
 /// @brief ICSのパラメータ系コマンド1件分の処理.
-///        サブコマンドの読み書きは1回, EEPROMの読み出しは1回, EEPROMの書き込みは読み出し → 書き込みの2回.
+///        サブコマンドの読み書きとEEPROMの読み出しは1回, EEPROMの書き込みは読み出しと書き込みの2回の送受信.
 ///        書き込みの結果は受け取ったVAL.
 class IcsParamOp : public MrdParamOpBase {
 public:
-  void begin(const MrdServoLineRef &a_line, int a_ix, uint8_t a_cmd, int16_t a_val) {
-    target(a_line, a_ix, a_val);
-    if (a_line.id[a_ix] < IcsBaseClass::MIN_ID || a_line.id[a_ix] > IcsBaseClass::MAX_ID) {
-      finish(MRD_PCMD_NO_REPLY);
+  void begin(const MrdServoLineRef &a_ln, int a_ix, uint8_t a_cmd, int16_t a_val) {
+    tgt(a_ln, a_ix, a_val);
+    if (!mrd_ics_id_valid(a_ln.m_id[a_ix])) {
+      finish(MRD_PRM_NO_REPLY);
       return;
     }
     switch (a_cmd) {
@@ -180,10 +157,10 @@ public:
       set(a_cmd == 52 ? SUB_READ : SUB_WRITE, 2, CV_RAW);
       break;
     default: {
-      // 50以降のEEPROMの項目(2バイト分の4bit = 1バイトの値)
+      // 50以降のEEPROMの項目(4bit x 2 で1バイトの値)
       const int addr_tmp = eeprom_addr(a_cmd);
       if (addr_tmp < 0) {
-        finish(MRD_PCMD_NA);
+        finish(MRD_PRM_NA);
         return;
       }
       set((a_cmd % 2 == 0) ? EEP_READ : EEP_WRITE, uint8_t(addr_tmp), CV_RAW);
@@ -201,33 +178,33 @@ public:
     case SUB_READ:
       m_tx[0] = 0xA0 + id_tmp;
       m_tx[1] = m_sc;
-      mrd_servo_xfer(a_x, m_ln->bus, m_tx, 2, m_rx, m_sc == 5 ? 4 : 3);
+      mrd_servo_xfer(a_x, m_ln->m_uart, m_tx, 2, m_rx, m_sc == 5 ? 4 : 3);
       return true;
     case SUB_WRITE:
       m_tx[0] = 0xC0 + id_tmp;
       m_tx[1] = m_sc;
-      m_tx[2] = uint8_t(sub_value());
-      mrd_servo_xfer(a_x, m_ln->bus, m_tx, 3, m_rx, 3);
+      m_tx[2] = uint8_t(sub_val());
+      mrd_servo_xfer(a_x, m_ln->m_uart, m_tx, 3, m_rx, 3);
       return true;
     case POS_WRITE: {
-      const int pos_tmp = mrd.Deg2Krs(m_val * 0.01f, m_ln->trim[m_ix], m_ln->cw[m_ix]);
+      const int pos_tmp = mrd.Deg2Krs(m_val * 0.01f, m_ln->m_trim[m_ix], m_ln->m_cw[m_ix]);
       m_tx[0] = 0x80 + id_tmp;
       m_tx[1] = (pos_tmp >> 7) & 0x7F;
       m_tx[2] = pos_tmp & 0x7F;
-      mrd_servo_xfer(a_x, m_ln->bus, m_tx, 3, m_rx, 3);
+      mrd_servo_xfer(a_x, m_ln->m_uart, m_tx, 3, m_rx, 3);
       return true;
     }
     case EEP_READ:
     case EEP_WRITE: // まず64バイトを読む
       m_tx[0] = 0xA0 + id_tmp;
       m_tx[1] = 0;
-      mrd_servo_xfer(a_x, m_ln->bus, m_tx, 2, m_rx, 2 + ICS_EEPROM_LEN);
+      mrd_servo_xfer(a_x, m_ln->m_uart, m_tx, 2, m_rx, 2 + ICS_EEPROM_LEN);
       return true;
     case EEP_STORE: // 書き戻す(m_rx[2..65]を変更済み)
       m_tx[0] = 0xC0 + id_tmp;
       m_tx[1] = 0;
       memcpy(&m_tx[2], &m_rx[2], ICS_EEPROM_LEN);
-      mrd_servo_xfer(a_x, m_ln->bus, m_tx, 2 + ICS_EEPROM_LEN, m_rx, 2, ICS_EEPROM_TIMEOUT_MS);
+      mrd_servo_xfer(a_x, m_ln->m_uart, m_tx, 2 + ICS_EEPROM_LEN, m_rx, 2, ICS_EEPROM_TIMEOUT_MS);
       return true;
     default:
       return false;
@@ -238,28 +215,28 @@ public:
     const uint8_t id_tmp = id();
     switch (m_step) {
     case SUB_READ: {
-      if (!a_x.ok || m_rx[0] != 0x20 + id_tmp || m_rx[1] != m_sc) {
-        finish(MRD_PCMD_NO_REPLY);
+      if (!a_x.m_ok || m_rx[0] != 0x20 + id_tmp || m_rx[1] != m_sc) {
+        finish(MRD_PRM_NO_REPLY);
       } else if (m_cv == CV_PING) {
         finish(1);
       } else if (m_cv == CV_POS) {
         const int pos_tmp = ((m_rx[2] << 7) & 0x3F80) + (m_rx[3] & 0x7F);
-        finish(deg_to_val(mrd.Krs2Deg(pos_tmp, m_ln->trim[m_ix], m_ln->cw[m_ix])));
+        finish(deg_to_val(mrd.Krs2Deg(pos_tmp, m_ln->m_trim[m_ix], m_ln->m_cw[m_ix])));
       } else {
         finish(from_raw(m_rx[2]));
       }
       break;
     }
     case SUB_WRITE:
-      finish((a_x.ok && m_rx[0] == 0x40 + id_tmp && m_rx[1] == m_sc) ? m_val : MRD_PCMD_NO_REPLY);
+      finish((a_x.m_ok && m_rx[0] == 0x40 + id_tmp && m_rx[1] == m_sc) ? m_val : MRD_PRM_NO_REPLY);
       break;
     case POS_WRITE:
-      finish(a_x.ok ? m_val : MRD_PCMD_NO_REPLY);
+      finish(a_x.m_ok ? m_val : MRD_PRM_NO_REPLY);
       break;
     case EEP_READ:
     case EEP_WRITE: {
-      if (!a_x.ok || m_rx[0] != 0x20 + id_tmp || m_rx[1] != 0) {
-        finish(MRD_PCMD_NO_REPLY);
+      if (!a_x.m_ok || m_rx[0] != 0x20 + id_tmp || m_rx[1] != 0) {
+        finish(MRD_PRM_NO_REPLY);
         break;
       }
       uint8_t *eep_tmp = &m_rx[2];
@@ -274,8 +251,8 @@ public:
       break;
     }
     case EEP_STORE:
-      finish((a_x.ok && m_rx[0] == 0x40 + id_tmp && m_rx[1] == 0) ? (m_cv == CV_SAVE ? int16_t(1) : m_val)
-                                                                  : MRD_PCMD_NO_REPLY);
+      finish((a_x.m_ok && m_rx[0] == 0x40 + id_tmp && m_rx[1] == 0) ? (m_cv == CV_SAVE ? int16_t(1) : m_val)
+                                                                    : MRD_PRM_NO_REPLY);
       break;
     default:
       break;
@@ -379,7 +356,7 @@ private:
   }
 
   /// @brief VALをサブコマンドの書き込み値にする.
-  int sub_value() const {
+  int sub_val() const {
     if (m_cv == CV_TEMP) {
       return mrd_ics_temp2raw(m_val);
     }
@@ -398,11 +375,11 @@ private:
 };
 
 /// @brief 系統のICSサーボクラス.
-inline IcsHalfDuplexClass &mrd_ics_line(int a_line) { return (a_line == L) ? ics_l : ics_r; }
+inline IcsHalfDuplexClass &mrd_ics_line(UartLine a_line) { return (a_line == L) ? ics_l : ics_r; }
 
 /// @brief 系統の参照を作る.
 MrdServoLineRef mrd_ics_line_ref(UartLine a_line, Meridim90Union &a_meridim, ServoParam &a_sv) {
-  return mrd_servo_line_ref(a_line, KOICS3, mrd_ics_line(a_line).bus(), mrd_ics_line(a_line).m_state, a_meridim, a_sv);
+  return mrd_servo_line_ref(a_line, KOICS3, mrd_ics_line(a_line).uart(), mrd_ics_line(a_line).m_state, a_meridim, a_sv);
 }
 
 /// @brief ICSサーボ1系統分の1フレームの処理を, 1回ずつの送受信に分けて進める.
@@ -410,46 +387,47 @@ MrdServoLineRef mrd_ics_line_ref(UartLine a_line, Meridim90Union &a_meridim, Ser
 ///        パラメータ系コマンドのスロットは通常の処理から外し(保持), 最後にパラメータ系コマンドを実行する.
 class IcsLineStepper : public MrdParamLineStepper<IcsParamOp> {
 public:
-  /// @param a_line 系統の参照.
+  /// @param a_ln 系統の参照.
   /// @param a_all_mount パラメータ系コマンドのスロットを除かないマウント状態(パラメータ系コマンドの実行用).
   /// @param a_num 処理するサーボ数.
-  IcsLineStepper(const MrdServoLineRef &a_line, const int *a_all_mount, int a_num)
-      : MrdParamLineStepper<IcsParamOp>(a_line, a_all_mount, a_num) {}
+  IcsLineStepper(const MrdServoLineRef &a_ln, const int *a_all_mount, int a_num)
+      : MrdParamLineStepper<IcsParamOp>(a_ln, a_all_mount, a_num) {}
 
 protected:
   bool next_main(MrdHduartXfer &a_x) override {
-    m_ix = m_ln.next_mounted(m_ix, m_num);
+    // 位置命令と返信は1組なので, つながっていないサーボは読まないフレームでは位置命令も送らない
+    m_ix = mrd_servo_next_due(m_ln, m_ix, m_num);
     if (m_ix >= m_num) {
       return false;
     }
-    a_x.bus = m_ln.bus;
-    a_x.rx = m_rx;
-    a_x.rx_len = sizeof(m_rx);
-    const int id_tmp = m_ln.id[m_ix];
-    if (id_tmp < IcsBaseClass::MIN_ID || id_tmp > IcsBaseClass::MAX_ID) {
-      a_x.tx_len = 0; // 範囲外のIDは送らず失敗扱い(setPos/setFreeと同じ)
+    a_x.m_uart = m_ln.m_uart;
+    a_x.m_rx = m_rx;
+    a_x.m_rx_len = sizeof(m_rx);
+    const int id_tmp = m_ln.m_id[m_ix];
+    if (!mrd_ics_id_valid(id_tmp)) {
+      a_x.m_tx_len = 0; // 範囲外のIDは送らず失敗扱い(setPos/setFreeと同じ)
       return true;
     }
     m_tx[0] = 0x80 + id_tmp; // CMD
-    if (m_ln.on(m_ix)) {     // コマンドが1ならPos指定
-      const int pos_tmp = mrd.Deg2Krs(m_ln.tgt[m_ix], m_ln.trim[m_ix], m_ln.cw[m_ix]);
+    if (m_ln.is_on(m_ix)) {  // コマンドが1なら目標位置を送る
+      const int pos_tmp = mrd.Deg2Krs(m_ln.m_tgt[m_ix], m_ln.m_trim[m_ix], m_ln.m_cw[m_ix]);
       m_tx[1] = (pos_tmp >> 7) & 0x7F; // POS_H
       m_tx[2] = pos_tmp & 0x7F;        // POS_L
-    } else {                           // コマンドが0等なら脱力して値を取得
+    } else {                           // それ以外なら脱力して現在位置を取得
       m_tx[1] = 0;
       m_tx[2] = 0;
     }
-    a_x.tx = m_tx;
-    a_x.tx_len = sizeof(m_tx);
+    a_x.m_tx = m_tx;
+    a_x.m_tx_len = sizeof(m_tx);
     return true;
   }
 
   void complete_main(const MrdHduartXfer &a_x) override {
-    // 返信の先頭は送ったCMDの最上位bitを落とした値(= ID). 違えば他のサーボの返信やずれた受信として失敗にする
-    const bool ok_tmp = a_x.ok && m_rx[0] == (m_tx[0] & 0x7F);
-    const int val_tmp = ok_tmp ? ((m_rx[1] << 7) & 0x3F80) + (m_rx[2] & 0x007F) : IcsBaseClass::ICS_FALSE;
-    m_ln.tgt[m_ix] = mrd_ics_result2deg(val_tmp, m_ln.tgt_past[m_ix], m_ln.trim[m_ix], m_ln.cw[m_ix], m_ln.err[m_ix],
-                                        m_ln.stat[m_ix]);
+    // 返信の先頭は送ったCMDの最上位bitを落とした値(=ID). 違えば他のサーボの返信か受信のずれとみなし失敗にする
+    const bool ok_tmp = a_x.m_ok && m_rx[0] == (m_tx[0] & 0x7F);
+    // 共通の反映処理で, 読めたら角度を入れて m_angle_read を立てる(読めなければ前回の値とエラーの数え上げ)
+    const int val_tmp = ok_tmp ? ((m_rx[1] << 7) & 0x3F80) + (m_rx[2] & 0x007F) : 0;
+    mrd_servo_read_apply(m_ln, m_ix, ok_tmp, ok_tmp ? mrd.Krs2Deg(val_tmp, m_ln.m_trim[m_ix], m_ln.m_cw[m_ix]) : 0.0f);
   }
 
 private:

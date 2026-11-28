@@ -16,21 +16,21 @@
 
 class MrdMsgHandler {
 private:
-  Stream &m_serial; // シリアルオブジェクトの参照を保持
+  Stream &m_serial; // 出力先のシリアルの参照
 
 public:
-  // コンストラクタでStreamオブジェクトを受け取り, メンバーに保存
+  // 出力先のStreamを受け取って保持する
   MrdMsgHandler(Stream &a_serial) : m_serial(a_serial) {}
 
   //------------------------------------------------------------------------------------
   //  起動時メッセージ
   //------------------------------------------------------------------------------------
 
-  /// @brief 指定されたミリ秒数だけキャパシタの充電プロセスを示すメッセージを表示する.
-  /// @param a_mill 充電プロセスの期間を秒単位で指定.
-  void charging(int a_mill) {
+  /// @brief コンデンサの充電待ちとして指定した時間だけ待ち, その間メッセージを表示する.
+  /// @param a_ms 待つ時間(ms).
+  void charging(int a_ms) {
     m_serial.print("Charging the capacitor.");
-    for (int i = 0; i < a_mill; i++) {
+    for (int i = 0; i < a_ms; i++) {
       if (i % 100 == 0) { // 100msごとにピリオドを表示
         m_serial.print(".");
       }
@@ -39,55 +39,39 @@ public:
     m_serial.println();
   }
 
-  /// @brief システムのバージョン情報と通信速度の設定を表示するためのメッセージを出力する.
-  /// @param a_version バージョン情報.
+  /// @brief バージョンと通信速度の設定を表示する.
+  /// @param a_ver バージョン情報.
   /// @param a_pc_speed PCとのUSBシリアル通信速度.
   /// @param a_spi_speed SPIの通信速度.
   /// @param a_i2c0_speed I2C0の通信速度.
-  void hello_lite_esp(String a_version, int a_pc_speed, int a_spi_speed, int a_i2c0_speed) {
-    m_serial.println();
-    m_serial.print("Hi, This is ");
-    m_serial.println(a_version);
-    m_serial.print("Set PC-USB ");
-    m_serial.print(a_pc_speed);
-    m_serial.println(" bps");
-    m_serial.print("Set SPI0   ");
-    m_serial.print(a_spi_speed);
-    m_serial.println(" bps");
-    m_serial.print("Set i2c0   ");
-    m_serial.print(a_i2c0_speed);
-    m_serial.println(" bps");
+  void hello_lite_esp(const char *a_ver, int a_pc_speed, int a_spi_speed, int a_i2c0_speed) {
+    m_serial.printf("\nHi, This is %s\n", a_ver);
+    m_serial.printf("Set PC-USB %d bps\n", a_pc_speed);
+    m_serial.printf("Set SPI0   %d bps\n", a_spi_speed);
+    m_serial.printf("Set i2c0   %d bps\n", a_i2c0_speed);
   }
 
-  /// @brief マウント設定したサーボのbpsをシリアルモニタに出力する.
+  /// @brief L/R系統のサーボの通信速度(bps)を表示する.
   /// @param a_servo_l L系統のサーボbps.
   /// @param a_servo_r R系統のサーボbps.
   void servo_bps_2lines(int a_servo_l, int a_servo_r) {
-    m_serial.print("Set UART_L ");
-    m_serial.print(a_servo_l);
-    m_serial.println(" bps");
-    m_serial.print("Set UART_R ");
-    m_serial.print(a_servo_r);
-    m_serial.println(" bps");
+    m_serial.printf("Set UART_L %d bps\n", a_servo_l);
+    m_serial.printf("Set UART_R %d bps\n", a_servo_r);
   }
 
-  /// @brief 指定されたUARTラインのサーボIDを表示する.
-  /// @param a_label UARTラインのラベル.
-  /// @param a_max サーボの最大数.
+  /// @brief 1系統のサーボIDを表示する(マウントなしは __).
+  /// @param a_label 行の先頭に出すラベル.
+  /// @param a_max 表示するスロット数.
   /// @param a_mount サーボのマウント状態を示す配列.
   /// @param a_id サーボIDの配列.
   void print_servo_ids(const char *a_label, int a_max, const int *a_mount, const int *a_id) {
     m_serial.print(a_label);
     for (int i = 0; i < a_max; i++) {
       if (a_mount[i] != 0) {
-        if (a_id[i] < 10) {
-          m_serial.print(" ");
-        }
-        m_serial.print(a_id[i]);
+        m_serial.printf("%2d ", a_id[i]);
       } else {
-        m_serial.print("__");
+        m_serial.print("__ ");
       }
-      m_serial.print(" ");
     }
     m_serial.println();
   }
@@ -95,25 +79,24 @@ public:
   /// @brief マウントされているサーボのIDを表示する.
   /// @param a_sv サーボパラメータの構造体.
   void servo_mounts_2lines(const ServoParam &a_sv) {
-    print_servo_ids("UART_L Servos mounted: ", a_sv.num_max, a_sv.ixl_mount, a_sv.ixl_id);
-    print_servo_ids("UART_R Servos mounted: ", a_sv.num_max, a_sv.ixr_mount, a_sv.ixr_id);
+    print_servo_ids("UART_L Servos mounted: ", a_sv.m_num_max, a_sv.m_ixl_mount, a_sv.m_ixl_id);
+    print_servo_ids("UART_R Servos mounted: ", a_sv.m_num_max, a_sv.m_ixr_mount, a_sv.m_ixr_id);
   }
 
-  /// @brief wifiの接続開始メッセージを出力する.
+  /// @brief WiFiの接続開始メッセージを表示する.
   /// @param a_ssid 接続先のSSID.
   void esp_wifi(const char *a_ssid) {
-    m_serial.println("WiFi connecting to => " + String(a_ssid)); // WiFi接続完了通知
+    m_serial.print("WiFi connecting to => ");
+    m_serial.println(a_ssid);
   }
 
-  /// @brief 指定されたUARTラインとサーボタイプに基づいてサーボの通信プロトコルを表示する.
-  /// @param a_line UART通信ライン(L, R, またはC).
-  /// @param a_servo_type サーボのタイプを示す整数値.
-  /// @return サーボがサポートされている場合はtrueを, サポートされていない場合はfalseを返す.
+  /// @brief 系統のサーボの通信プロトコルを表示する.
+  /// @param a_line 系統(L, R, C).
+  /// @param a_servo_type サーボタイプ(ServoType).
+  /// @return サーボタイプが1以上なら表示してtrue, 0以下ならfalseを返す.
   bool servo_protocol(UartLine a_line, int a_servo_type) {
     if (a_servo_type > 0) {
-      m_serial.print("Set UART_");
-      m_serial.print(mrd_get_line_name(a_line));
-      m_serial.print(" protocol : ");
+      m_serial.printf("Set UART_%s protocol : ", mrd_get_line_name(a_line));
 
       switch (a_servo_type) {
       case PWM_S:
@@ -158,26 +141,20 @@ public:
     return false;
   }
 
-  /// @brief wifiの接続完了メッセージと各IPアドレスを出力する.
+  /// @brief WiFiの接続完了メッセージと, 送信先とESP32のIPアドレスを表示する.
   /// @param a_flg_fixed_ip 固定IPかどうか. true:固定IP, false:動的IP.
-  /// @param a_ssid 接続先のSSID.
-  /// @param a_fixedip 固定IPの場合の値.
-  void esp_ip(bool a_flg_fixed_ip, const char *a_ssid, const char *a_fixedip) {
+  void esp_ip(bool a_flg_fixed_ip) {
     m_serial.println("WiFi successfully connected."); // WiFi接続完了通知
-    m_serial.println("PC's IP address target => " +
-                     String(WIFI_SEND_IP)); // 送信先PCのIPアドレスの表示
-
-    if (a_flg_fixed_ip) {
-      m_serial.println("ESP32's IP address => " + String(FIXED_IP_ADDR) +
-                       " (*Fixed)"); // ESP32自身のIPアドレスの表示
-    } else {
-      m_serial.print("ESP32's IP address => "); // ESP32自身のIPアドレスの表示
-      m_serial.println(WiFi.localIP().toString());
-    }
+    m_serial.print("PC's IP address target => "); // 送信先PCのIPアドレスの表示
+    m_serial.println(WIFI_SEND_IP);
+    // 実際に使っているアドレス(固定IPのときは WiFi.config() が効いたかが分かる)
+    m_serial.print("ESP32's IP address => ");
+    m_serial.print(WiFi.localIP());
+    m_serial.println(a_flg_fixed_ip ? " (*Fixed)" : "");
   }
 
-  /// @brief マウント設定したジョイパッドのタイプをシリアルモニタに出力する.
-  /// @param a_mount_pad パッドの定義(PC,MERIMOTE,BLUERETRO,SBDBT,KRR5FH,WIIMOTE)
+  /// @brief マウント設定したリモコンの種類を表示する.
+  /// @param a_mount_pad リモコンの種類(PC, MERIMOTE, BLUERETRO, SBDBT, KRR5FH, WIIMOTE, WIIMOTE_C).
   void mounted_pad(int a_mount_pad) {
     m_serial.print("Pad Receiver mounted : ");
     switch (a_mount_pad) {
@@ -194,15 +171,21 @@ public:
       m_serial.println("SBDBT.");
       break;
     case KRR5FH:
-      m_serial.println("KRC-5FH.");
+      m_serial.println(MOUNT_SERVO_TYPE_R == KOICS3 ? "KRC-5FH." : "KRC-5FH - needs ICS on UART_R, ignored.");
+      break;
+    case WIIMOTE_C:
+      m_serial.println("Wiimote+Classic.");
       break;
     default:
       m_serial.println("None (PC).");
       break;
     }
+    if (a_mount_pad == MERIMOTE || a_mount_pad == BLUERETRO || a_mount_pad == SBDBT || a_mount_pad == WIIMOTE_C) {
+      m_serial.println("  This pad is not supported by LITE: the pad data from the PC is used.");
+    }
   }
 
-  /// @brief システムの動作開始を示すメッセージを出力する.
+  /// @brief システムの動作開始メッセージを表示する.
   void flow_start_lite_esp() {
     m_serial.println();
     m_serial.println("-) Meridian -LITE- system on ESP32 now flows. (-");
@@ -212,72 +195,51 @@ public:
   //  イベントメッセージ
   //------------------------------------------------------------------------------------
 
-  /// @brief システム内の様々な通信エラーとスキップ数をモニタリングし, シリアルポートに出力する.
-  /// @param mrd_disp_all_err モニタリング表示のオンオフ.
+  /// @brief ボードの受信エラーとスキップの回数を表示する.
+  /// @param a_disp 表示するか(MONITOR_ERR_ALL).
   /// @param a_err エラーデータの入った構造体.
-  /// @return エラーメッセージを表示した場合はtrueを, 表示しなかった場合はfalseを返す.
-  bool all_err(bool mrd_disp_all_err, MrdErr a_err) {
-    if (mrd_disp_all_err) {
-      m_serial.print("[ERR] es>pc:");
-      m_serial.print(a_err.esp_pc);
-      m_serial.print(" pc>es:");
-      m_serial.print(a_err.pc_esp);
-      m_serial.print(" es>ts:");
-      m_serial.print(a_err.esp_tsy);
-      m_serial.print(" ts>es:");
-      m_serial.print(a_err.esp_tsy);
-      m_serial.print(" tsSkp:");
-      m_serial.print(a_err.tsy_skip);
-      m_serial.print(" esSkp:");
-      m_serial.print(a_err.esp_skip);
-      m_serial.print(" pcSkp:");
-      m_serial.print(a_err.pc_skip);
-      m_serial.println();
-      return true;
+  /// @return 表示した場合はtrueを返す.
+  bool all_err(bool a_disp, const MrdErr &a_err) {
+    if (!a_disp) {
+      return false;
     }
-    return false;
+    m_serial.printf("[ERR] pc>es:%d esSkp:%d\n", a_err.m_pc_esp, a_err.m_esp_skip);
+    return true;
   }
 
-  /// @brief サーボモーターのエラーを検出した場合にエラーメッセージを表示する.
-  /// @param a_line サーボモーターが接続されているUARTライン(L, R, C).
-  /// @param a_num エラーが発生しているサーボの番号.
-  /// @param a_flg_disp エラーメッセージを表示するかどうかのブール値.
-  /// @return エラーメッセージが表示された場合はtrueを, 表示されなかった場合はfalseを返す.
-  bool servo_err(UartLine a_line, int a_num, bool a_flg_disp) {
-    if (a_flg_disp) {
-      m_serial.print("Found servo err ");
-      if (a_line == L) {
-        m_serial.print("L_");
-        m_serial.println(a_num);
-        return true;
-      } else if (a_line == R) {
-        m_serial.print("R_");
-        m_serial.println(a_num);
-        return true;
-      } else if (a_line == C) {
-        m_serial.print("C_");
-        m_serial.println(a_num);
-        return true;
-      }
+  /// @brief エラーの出たサーボ(返信の MRD_ERR_l と同じ番号)が変わったときに表示する.
+  /// @param a_code 100+i: L系統のスロットi, 200+i: R系統のスロットi, 0: なし(mrd_servo_errcode_make_lite).
+  /// @param a_disp 表示するか(MONITOR_ERR_SERVO).
+  /// @return 表示した場合はtrueを返す.
+  bool servo_err(uint8_t a_code, bool a_disp) {
+    static uint8_t past_code_tmp = 0;
+    if (!a_disp || a_code == past_code_tmp) {
+      return false;
     }
-    return false;
+    past_code_tmp = a_code;
+    if (a_code == 0) {
+      m_serial.println("Servo error: none");
+    } else {
+      m_serial.printf("Servo error: %c%d\n", (a_code >= 200) ? 'R' : 'L', a_code % 100);
+    }
+    return true;
   }
 
-  /// @brief 期待するシーケンス番号と実施に受信したシーケンス番号を表示する.
-  /// @param a_seq_expect 期待するシーケンス番号.
+  /// @brief 予想したシーケンス番号と実際に受信したシーケンス番号を表示する.
+  /// @param a_seq_expect 予想したシーケンス番号.
   /// @param a_seq_rcvd 実際に受信したシーケンス番号.
-  /// @param a_disp_seq_num 表示するかどうかのブール値.
-  /// @return エラーメッセージを表示した場合はtrueを, 表示しなかった場合はfalseを返す.
-  bool seq_number(uint16_t a_seq_expect, uint16_t a_seq_rcvd, bool a_disp) {
+  /// @param a_disp 表示するか(MONITOR_SEQ).
+  /// @return 表示した場合はtrueを返す.
+  bool seq_num(uint16_t a_seq_expect, uint16_t a_seq_rcvd, bool a_disp) {
     if (a_disp) {
-      m_serial.print("Seq ep/rv ");
-      m_serial.print(a_seq_expect);
-      m_serial.print("/");
-      m_serial.println(a_seq_rcvd);
+      m_serial.printf("Seq ep/rv %u/%u\n", a_seq_expect, a_seq_rcvd);
       return true;
     }
     return false;
   }
 };
+
+// 表示用のインスタンス. このファイルが main.h を読み込むので, main.h ではなくここで定義する
+MrdMsgHandler mrd_disp(Serial);
 
 #endif // __MERIDIAN_MESSAGE_H__
