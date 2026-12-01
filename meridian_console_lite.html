@@ -140,7 +140,7 @@
   .meters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem 0.75rem; }
   .meter { display: grid; grid-template-columns: 2.8rem minmax(0, 1fr); align-items: center; gap: 0.4rem; }
   .meter.row-start { grid-column: 1; }  /* rol: roll / pitch / yaw on a row of their own */
-  .meter .lbl { color: var(--text-secondary); font-family: var(--mono); font-size: 0.9rem; }
+  .meter .lbl { color: var(--text-secondary); font-family: var(--mono); font-size: 0.9rem; text-align: right; }
   .meter .box { background: var(--bg-input); border-radius: 6px; padding: 0.15rem 0.5rem; font-family: var(--mono);
                 font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; min-width: 0;
                 text-align: right; font-size: 0.9rem; }
@@ -1149,6 +1149,12 @@ function change_display_mode(a_mode) {
 
 // ---- Sensor Monitor / Command / Button Input / Message ----
 const SENSOR_LABELS = ['ac_x', 'ac_y', 'ac_z', 'gr_x', 'gr_y', 'gr_z', 'mg_x', 'mg_y', 'mg_z', 'temp', 'rol', 'pit', 'yaw'];
+// INA226 (MOUNT_INA226): [86] bus voltage (V x100), [87] current (mA). Without INA226 the words keep the PC's values
+const INA_LABELS = [['ina_volt', 'V'], ['ina_curr', 'mA']];
+const MRD_INA_VOLT = 86;
+const MRD_INA_CURR = 87;
+// display order of SENSOR_LABELS: acc / gyro / mag, roll / pitch / yaw, then temp on the row of V / mA
+const SENSOR_ORDER = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 9];
 const PAD_LABELS = [['pad_Lx', 'Lx'], ['pad_Ly', 'Ly'], ['pad_Rx', 'Rx'], ['pad_Ry', 'Ry'], ['pad_L2v', 'L2v'], ['pad_R2v', 'R2v']];
 // [label, bit, checkbox row, checkbox column, label row, label column(s)] in the layout of a game pad (10-column grid)
 const PAD_BUTTONS = [
@@ -1160,11 +1166,12 @@ const PAD_BUTTONS = [
 ];
 
 function meter_html(a_id, a_label) {
-  return `<div class="meter${a_label === 'rol' ? ' row-start' : ''}"><span class="lbl">${a_label}</span><span class="box" id="${a_id}">0</span></div>`;
+  return `<div class="meter${a_label === 'rol' || a_label === 'temp' ? ' row-start' : ''}"><span class="lbl">${a_label}</span><span class="box" id="${a_id}">0</span></div>`;
 }
 
 function build_panels() {
-  document.getElementById('sensorMeters').innerHTML = SENSOR_LABELS.map((a_l, a_i) => meter_html('mpu' + a_i, a_l)).join('');
+  document.getElementById('sensorMeters').innerHTML = SENSOR_ORDER.map(a_i => meter_html('mpu' + a_i, SENSOR_LABELS[a_i])).join('') +
+    INA_LABELS.map(([a_id, a_l]) => meter_html(a_id, a_l)).join('');
   document.getElementById('padMeters').innerHTML = PAD_LABELS.map(([a_id, a_l]) => meter_html(a_id, a_l)).join('');
   // SELECT / START labels span several columns and sit next to their checkbox
   document.getElementById('padButtons').innerHTML = PAD_BUTTONS.map(([a_label, a_bit, a_row, a_col, a_lrow, a_lcol]) =>
@@ -1238,6 +1245,8 @@ function render() {
     // The board sends every value x100 rounded to 2 decimals (float2HfShort)
     document.getElementById('mpu' + i).textContent = (mrd.r_meridim[i + 2] / 100).toFixed(2);
   }
+  document.getElementById('ina_volt').textContent = (mrd.r_meridim[MRD_INA_VOLT] / 100).toFixed(2);
+  document.getElementById('ina_curr').textContent = String(mrd.r_meridim[MRD_INA_CURR]);
   const c = mrd.r_meridim_char;
   document.getElementById('pad_button').textContent = String(((mrd.r_meridim[15] & 0xFFFF) | mrd.pad_button_panel_short) >>> 0);
   document.getElementById('pad_Lx').textContent = c[33];

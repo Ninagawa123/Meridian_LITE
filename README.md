@@ -58,6 +58,8 @@ The script installs PlatformIO (the tool used to build and write the ESP32 progr
 | Mac | Open Terminal, type `bash ` (with a trailing space), drag and drop `setup_mac.command` into Terminal, and press Enter |
 | Ubuntu | Open a terminal, type `bash ` (with a trailing space), drag and drop `setup_ubuntu.sh` into the terminal, and press Enter (if it says zenity is missing, run `sudo apt install zenity` and try again) |
 
+> **Mac / Ubuntu:** Do not double-click the script. Double-clicking may show "The file “setup_mac.command” could not be executed because you do not have appropriate access privileges." or a message that macOS cannot verify the developer. If that happens, press "OK" and start it from Terminal as shown above (`bash` runs the script without the execute permission).
+
 1. A list of tasks (checklist) appears. **Leave the tasks that are checked from the start as they are** and run it. Tasks marked `［済］` (done) are already finished.
 2. Also check the last item, "**Open the project in VS Code at the end**".
 3. If a confirmation dialog appears along the way, press "Run". Administrator tasks (such as the firewall) ask for a password or show the Windows confirmation screen (UAC).
@@ -98,7 +100,8 @@ First, check operation with **the ESP32-DevKitC alone** (not inserted in the boa
 
 1. Connect the ESP32-DevKitC to the PC with a USB cable.
 2. In VS Code, press the ant icon → "PROJECT TASKS" → `esp32dev` → `Custom` → **`Open Config Editor`**.  
-   The Config Editor opens in Chrome (the program that helps with the build (helper) starts at the same time).
+   The Config Editor opens in Chrome (the program that helps with the build (helper) starts at the same time).  
+   If the OS is set to reduce animations (for example "Reduce Animation" in the Ubuntu accessibility settings), the opening animation is not shown. This does not affect operation.
 3. Press "**Load Config**" at the top of the page and select `Meridian_LITE_for_ESP32` → `src` → `config.h`.  
    If the browser asks for permission to read and write the file, allow it. The `keys.h` next to it is loaded as well (the first time, if there is no `keys.h`, press "New keys.h" to create it).
 4. Select **`ESP32_TEST`** in "**Preset:**" at the top of the page (see "About the presets" below).
@@ -633,6 +636,11 @@ When you move the robot's joints by hand, the current angles are reflected in th
 For some reason a servo may be factory reset, so that its ID is rewritten to 0 or its communication settings are changed.<br>  
 Not only does that servo stop responding, but its torque may turn on by itself, or other servos may malfunction because of an ID conflict.<br>
 Set the mount of that servo to 0 in config.h, restart, and find the problem.<br>
+<br>
+<b>Servo values cannot be read depending on the power-on order : </b><br>
+If you turn on the board first and the servos later, the servo values may not be readable.<br>
+In that case, turn on the servos first, or press the ESP32 reset (EN) button after turning on the servos.<br>
+(Some servos do not communicate on a 5V supply, so this applies when the servos have their own power supply separate from the board.)<br>
 <br>
 <b>A few % communication errors occur when linked with the PC :  </b><br>
 Cause 1: within the specification<br>

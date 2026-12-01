@@ -249,6 +249,18 @@
       font-size: 0.8rem;
     }
 
+    /* A text field with a button on its right (Default of INA226_ADDR) */
+    .input-with-btn {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .input-with-btn>input {
+      flex: 1;
+      min-width: 0;
+    }
+
     /* Preference groups */
     .container {
       max-width: 1400px;
@@ -1431,6 +1443,21 @@
       }
     }
 
+    @media (prefers-reduced-motion: reduce) {
+
+      .splash-logo *,
+      .splash-hint {
+        animation: none !important;
+      }
+
+      .ml-packet,
+      .splash-fx,
+      .ml-echo1,
+      .ml-echo2 {
+        display: none;
+      }
+    }
+
     .file-input {
       display: none;
     }
@@ -1719,9 +1746,13 @@
             <span class="subpanel-title">keys.h Settings</span>
             <div class="btn-group">
               <div class="import-keys">
-                <label for="importKeysSelect">Import Keys from:</label>
-                <select id="importKeysSelect" onchange="import_keys_from(this.value)"
-                  title="Copies all keys.h values of the chosen preset onto the screen. Nothing is saved until Save Keys. Choose (current) to undo."></select>
+                <label for="keysPresetSelect">Keys Preset:</label>
+                <select id="keysPresetSelect" onchange="select_keys_preset(this.value)"
+                  title="Copies all keys.h values of the chosen keys preset onto the screen. Nothing is saved until Save Keys."></select>
+                <button class="btn btn-sm" id="keysPresetAddBtn" onclick="add_keys_preset()"
+                  title="Stores the keys.h values on screen as a keys preset (asks for a name)">Add</button>
+                <button class="btn btn-danger btn-sm" id="keysPresetDeleteBtn" onclick="delete_keys_preset()"
+                  title="Deletes the selected keys preset (asks first)">Delete</button>
               </div>
               <button class="btn btn-sm" onclick="load_keys_file()">Load Keys</button>
               <button class="btn btn-primary btn-sm" onclick="save_keys_file(event)"
@@ -2148,6 +2179,14 @@
       "D-Line 2nd servo type (Teensy version, not driven by LITE)": "D系統の2種類目のサーボ（Teensy版用。LITEでは駆動しない）",
       "D-Line 2nd type baudrate (Teensy version, not driven by LITE)": "D系統の2種類目の通信速度（Teensy版用。LITEでは駆動しない）",
       "Frames before servo error": "サーボエラーと判定するまでのフレーム数",
+      "Servos whose position is read per frame (the rest in the next frames, in turn).": "1フレームに現在位置を読むサーボ数（残りは次のフレームで順に読む）。",
+      "Servos sent a target position per frame (the rest in the next frames, in turn; the others keep their last target. Servos being turned on are always sent).": "1フレームに目標位置を送るサーボ数（残りは次のフレームで順に送る。送らないサーボは前の目標位置のまま。トルクONにするサーボは必ず送る）。",
+      "Servos sent / read per frame (the rest in the next frames, in turn; the others get nothing. Servos whose torque changes are always handled).": "1フレームに位置を送って現在位置を読むサーボ数（残りは次のフレームで順に。選ばれないサーボには何も送らない。トルクのON/OFFが変わるサーボは必ず処理する）。",
+      "{0}: STS {1} servos about {2} Hz, SCS {3} servos about {4} Hz each": "{0}系統: STS {1}台 約{2}Hz、SCS {3}台 約{4}Hz（1台あたり）",
+      "Servos sent / read per frame (about 4.2 ms each; while moving, each servo at most every other frame).": "1フレームに位置を送る/読むサーボ数（1台約4.2ms。動作中は各サーボ2フレームに1回まで）。",
+      "{0}: {1} servos, about {2} Hz each": "{0}系統: {1}台、1台あたり約{2}Hz",
+      "{0}: {1} servos, sent about {2} Hz / read about {3} Hz each": "{0}系統: {1}台、1台あたり 送信 約{2}Hz / 読み出し 約{3}Hz",
+      "{0}: no slots of this type": "{0}系統: この種類のスロットなし",
       "Max command change per frame": "1フレームあたりの指令値の最大変化量",
       "Upper limit of Meridim[19] (frames to reach a new target, linear). 0: no interpolation": "Meridim[19] の上限（新しい目標値に届くまでのフレーム数、直線補間）。0: 補間なし",
       "Reply for unmounted slots (type 0, unmounted by EEPROM or the mixing check, beyond the last used slot)": "マウントしていないスロットへの返信値（種類 0、EEPROM や混在チェックで未マウント扱い、最後に使うスロットより後ろ）",
@@ -2187,6 +2226,7 @@
       "Legacy board (R line GPIO16/17) cannot be built for WROVER: GPIO16/17 are its PSRAM": "旧ボード（R 系統 GPIO16/17）は WROVER 向けにビルドできない: GPIO16/17 は PSRAM が使う",
       "Cannot be mixed with {0}: only two different types of 21 / 31 / 32 / 61 / 62": "{0} とは混在できない: 21 / 31 / 32 / 61 / 62 のうち違う種類は 2 つまで",
       "Fixed in the v1.4.0 firmware": "v1.4.0 ファームウェアでは固定",
+      "Set the default value ({0})": "初期値（{0}）にする",
       "Edit config.h directly": "config.h を直接編集する",
       "Set all MT": "MT を一括設定",
       "Slot each board pin follows": "本体の各ピンが追従するスロット",
@@ -2216,7 +2256,9 @@
       "Open Meridian_console_lite.html in its own tab (with the IP read by ESP32 IP (Serial))": "Meridian_console_lite.html を別タブで開く（ESP32 IP (Serial) で読んだ IP を使う）",
       "Copy the IP to the clipboard": "IP をクリップボードにコピー",
       "Click to copy": "クリックでコピー",
-      "Copies all keys.h values of the chosen preset onto the screen. Nothing is saved until Save Keys. Choose (current) to undo.": "選んだプリセットの keys.h の値をすべて画面にコピーする。Save Keys を押すまで保存しない。(current) を選ぶと元に戻る。",
+      "Copies all keys.h values of the chosen keys preset onto the screen. Nothing is saved until Save Keys.": "選んだ keys プリセットの keys.h の値をすべて画面にコピーする。Save Keys を押すまで保存しない。",
+      "Stores the keys.h values on screen as a keys preset (asks for a name)": "画面の keys.h の値を keys プリセットとして保存する（名前を聞く）",
+      "Deletes the selected keys preset (asks first)": "選んでいる keys プリセットを削除する（確認あり）",
       "Saves to the loaded keys.h. Shift+click: choose where to save": "読み込んだ keys.h に保存する。Shift+クリック: 保存先を選ぶ",
       "Used by the Teensy version: stored in the EEPROM (P3 / P8 / P9 / P10), not driven by LITE": "Teensy 版で使う: EEPROM（P3 / P8 / P9 / P10）に保存されるが、LITE では駆動しない",
       "Used by the Teensy version: stored in the EEPROM (P3 / P8 / P9 / P11), not driven by LITE": "Teensy 版で使う: EEPROM（P3 / P8 / P9 / P11）に保存されるが、LITE では駆動しない",
@@ -2339,9 +2381,26 @@
     function rerender_for_lang() {
       render_all_sections();
       render_servo_tables();
+      update_keys_preset_select();
     }
 
     // Configuration definitions
+    // Servos per frame of each type: [name, type, kind, default]. kind: 'read' (current positions), 'send' (target positions),
+    // 'both' (one packet sends and reads: ICS / PMX), 'htc' (Hitec: sends while moving, reads while all off)
+    const PER_FRAME_SETTINGS = [
+      ['SERVO_ICS_PER_FRAME', '43', 'both', 15],
+      ['SERVO_PMX_PER_FRAME', '44', 'both', 15],
+      ['SERVO_DXL1_READ_PER_FRAME', '31', 'read', 15],
+      ['SERVO_DXL1_SEND_PER_FRAME', '31', 'send', 15],
+      ['SERVO_DXL2_READ_PER_FRAME', '32', 'read', 15],
+      ['SERVO_DXL2_SEND_PER_FRAME', '32', 'send', 15],
+      ['SERVO_FTC_READ_PER_FRAME', '61', 'read', 15],
+      ['SERVO_FTC_SEND_PER_FRAME', '61', 'send', 15],
+      ['SERVO_FTB_READ_PER_FRAME', '21', 'read', 8],
+      ['SERVO_FTB_SEND_PER_FRAME', '21', 'send', 15],
+      ['SERVO_HTC_PER_FRAME', '71', 'htc', 1],
+    ];
+
     const CFG_DEFS = {
       // fixed: v1.4.0 firmware assumes this value in its code (Meridim90, 15 servos per system),
       // so it is shown but always written as the default
@@ -2382,6 +2441,19 @@
         {
           name: 'MOUNT_INA226', type: 'bool', default: 0, optional: true, rerender: true,
           desc: 'INA226 current/voltage sensor on I2C0 (voltage to Meridim[86], current to [87])'
+        },
+        // INA226 settings next to its switch. defaultBtn: a button that sets the default value
+        {
+          name: 'INA226_ADDR', type: 'number', hex: true, default: 0x40, min: 0x40, max: 0x4F, optional: true, defaultBtn: true,
+          showWhen: () => defined_val('MOUNT_INA226') === '1', desc: 'INA226 I2C address (A0/A1)'
+        },
+        {
+          name: 'INA226_SHUNT_MOHM', type: 'number', float: true, default: 100.0, min: 0.1, max: 3276.7, step: 0.1, unit: 'mOhm', optional: true,
+          showWhen: () => defined_val('MOUNT_INA226') === '1', desc: 'INA226 shunt resistor (current range +/-81.92mV / shunt)'
+        },
+        {
+          name: 'INA226_INTERVAL', type: 'number', default: 10, min: 1, max: 1000, unit: 'ms', optional: true,
+          showWhen: () => defined_val('MOUNT_INA226') === '1', desc: 'INA226 read interval'
         },
       ],
       operationMode: [
@@ -2472,18 +2544,6 @@
         { name: 'SPI0_SPEED', type: 'number', default: 30000000, min: 1000000, max: 80000000, unit: 'Hz', desc: 'SPI speed' },
         { name: 'SERIAL_PC_BPS', type: 'number', default: 921600, min: 9600, max: 2000000, unit: 'bps', desc: 'Serial speed for PC' },
         { name: 'SERIAL_PC_TIMEOUT', type: 'number', default: 2000, min: 100, max: 10000, unit: 'ms', desc: 'Serial connection timeout' },
-        {
-          name: 'INA226_ADDR', type: 'number', hex: true, default: 0x40, min: 0x40, max: 0x4F, optional: true,
-          showWhen: () => defined_val('MOUNT_INA226') === '1', desc: 'INA226 I2C address (A0/A1)'
-        },
-        {
-          name: 'INA226_SHUNT_MOHM', type: 'number', float: true, default: 100.0, min: 0.1, max: 3276.7, step: 0.1, unit: 'mOhm', optional: true,
-          showWhen: () => defined_val('MOUNT_INA226') === '1', desc: 'INA226 shunt resistor (current range +/-81.92mV / shunt)'
-        },
-        {
-          name: 'INA226_INTERVAL', type: 'number', default: 10, min: 1, max: 1000, unit: 'ms', optional: true,
-          showWhen: () => defined_val('MOUNT_INA226') === '1', desc: 'INA226 read interval'
-        },
       ],
       joypadSettings: [
         { name: 'PAD_INIT_TIMEOUT', type: 'number', default: 10000, min: 1000, max: 60000, unit: 'ms', desc: 'Joypad connection timeout at startup' },
@@ -2597,6 +2657,12 @@
       ],
       servoSettingsCommon: [
         { name: 'SERVO_LOST_ERR_WAIT', type: 'number', default: 6, min: 1, max: 100, desc: 'Frames before servo error' },
+        // Servos handled per frame by each type (the rest in the next frames, in turn), shown while a line uses the type.
+        // liveDesc: the description follows the slot types and FRAME_DURATION (update_dependent_items)
+        ...PER_FRAME_SETTINGS.map(([a_name, a_type, a_kind, a_default]) => ({
+          name: a_name, type: 'number', default: a_default, min: 1, max: 15, unit: 'servos', optional: true, liveDesc: true,
+          showWhen: () => lines_with_type(a_type).length > 0, desc: () => read_rate_desc(a_type, a_kind)
+        })),
       ],
       servoSettingsMotion: [
         {
@@ -2879,9 +2945,10 @@
     let cfg_baseline = '';
     let keys_baseline = '';
 
-    // keys.h values of each preset (same names as presets). Saved only in keys.h, which is git-ignored,
-    // so WiFi passwords never go into config.h or browser storage
+    // keys presets: named sets of keys.h values, separate from the config.h presets. Saved only in keys.h,
+    // which is git-ignored, so WiFi passwords never go into config.h or browser storage
     let keys_presets = {};
+    let current_keys_preset = ''; // keys preset last chosen or added ('' = none)
     const KEYS_PRESETS_REGEX_G = /\n*\/\*MERIDIAN_KEYS_PRESETS_BEGIN\n[\s\S]*?\nMERIDIAN_KEYS_PRESETS_END\*\/\n*/g;
 
     // Undo history
@@ -3053,7 +3120,7 @@
     function splash_watch() {
       const sparks_tmp = [...document.querySelectorAll('.ml-spark')];
       const glows_tmp = [...document.querySelectorAll('.ml-glow')];
-      if (!sparks_tmp.length) return;
+      if (!sparks_tmp.length || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
       // a page may start sound only after a click or a key on it (autoplay rule of the browsers)
       const unlock_tmp = () => {
         if (is_cfg_loaded()) return;
@@ -3114,7 +3181,7 @@
       update_connection_mode_radio();
       restore_collapsed_sections();
       load_presets();
-      update_import_keys_select();
+      update_keys_preset_select();
       apply_lang_static();
     });
 
@@ -3178,6 +3245,11 @@
         item_tmp.hidden = is_absent(a_def) ||
           (!!a_def.showWhenOff && !!Number(cfg_values[a_def.showWhenOff])) ||
           (!!a_def.showWhen && !a_def.showWhen());
+        // Descriptions that follow other values (read rates), unless a warning / info is shown in their place
+        const desc_tmp = document.getElementById(`${a_def.name}_desc`);
+        if (a_def.liveDesc && !item_tmp.hidden && desc_tmp && !desc_tmp.classList.contains('warn') && !desc_tmp.classList.contains('info')) {
+          desc_tmp.textContent = tr(a_def.desc());
+        }
       });
       const all_hidden_tmp = a_id => CFG_DEFS[a_id].every(a_def => document.getElementById(`${a_def.name}_item`)?.hidden);
       HIDE_WHEN_EMPTY.forEach(a_id => {
@@ -3209,6 +3281,53 @@
     // The 2nd type is valid with a mixable 1st type of another family
     function second_type_valid(a_first, a_second) {
       return a_second === '0' || (MIXABLE_TYPES.includes(a_first) && MIXABLE_TYPES.includes(a_second) && servo_family(a_first) !== servo_family(a_second));
+    }
+
+    // ---- Servos per frame of each type: a few servos per frame, in turn ----
+    // L / R lines (the ones LITE drives) whose 1st type, or valid 2nd type, is of the family of a_type (FEETECH: 61/62)
+    function lines_with_type(a_type) {
+      const family_tmp = servo_family(a_type);
+      return ['L', 'R'].filter(a_sys => {
+        const t1_tmp = defined_val(`MOUNT_SERVO_TYPE_${a_sys}`);
+        const t2_tmp = defined_val(`MOUNT_SERVO_TYPE_${a_sys}2`);
+        return servo_family(t1_tmp) === family_tmp || (servo_family(t2_tmp) === family_tmp && second_type_valid(t1_tmp, t2_tmp));
+      });
+    }
+
+    // Rate per servo for each line: frame rate x servos per frame / slots of the type.
+    // Reads are halved on a mixed line (its two types are read on alternate frames), and FEETECH reads STS and SCS
+    // on alternate frames, each in turn within its own series. a_kind: see PER_FRAME_SETTINGS
+    function read_rate_desc(a_type, a_kind) {
+      const def_tmp = PER_FRAME_SETTINGS.find(a_s => a_s[1] === a_type && a_s[2] === a_kind);
+      const frame_hz_tmp = 1000 / Math.max(1, Number(defined_val('FRAME_DURATION')) || 10);
+      const per_tmp = Math.max(1, Number(cfg_values[def_tmp[0]]) || def_tmp[3]);
+      const hz_tmp = a_v => (a_v >= 10 ? String(Math.round(a_v)) : a_v.toFixed(1));
+      const rate_tmp = (a_num, a_div) => hz_tmp(frame_hz_tmp * Math.min(per_tmp, a_num) / a_num / a_div);
+      const lines_tmp = lines_with_type(a_type).map(a_sys => {
+        const types_tmp = servo_arrays[`IX${a_sys}_MT`].map(String);
+        const num_tmp = types_tmp.filter(a_t => servo_family(a_t) === servo_family(a_type)).length;
+        if (!num_tmp) return tr('{0}: no slots of this type', a_sys);
+        const div_tmp = (a_kind !== 'send' && defined_val(`MOUNT_SERVO_TYPE_${a_sys}2`) !== '0') ? 2 : 1;
+        if (a_kind === 'htc') { // While moving, each servo is sent at most every other frame
+          const share_tmp = Math.min(per_tmp, num_tmp) / num_tmp / div_tmp;
+          return tr('{0}: {1} servos, sent about {2} Hz / read about {3} Hz each', a_sys, num_tmp,
+            hz_tmp(frame_hz_tmp * Math.min(share_tmp, 0.5)), hz_tmp(frame_hz_tmp * share_tmp));
+        }
+        const sts_tmp = types_tmp.filter(a_t => a_t === '61').length;
+        const scs_tmp = types_tmp.filter(a_t => a_t === '62').length;
+        if (a_kind === 'read' && a_type === '61' && sts_tmp && scs_tmp) {
+          return tr('{0}: STS {1} servos about {2} Hz, SCS {3} servos about {4} Hz each', a_sys,
+            sts_tmp, rate_tmp(sts_tmp, div_tmp * 2), scs_tmp, rate_tmp(scs_tmp, div_tmp * 2));
+        }
+        return tr('{0}: {1} servos, about {2} Hz each', a_sys, num_tmp, rate_tmp(num_tmp, div_tmp));
+      });
+      const head_tmp = {
+        read: 'Servos whose position is read per frame (the rest in the next frames, in turn).',
+        send: 'Servos sent a target position per frame (the rest in the next frames, in turn; the others keep their last target. Servos being turned on are always sent).',
+        both: 'Servos sent / read per frame (the rest in the next frames, in turn; the others get nothing. Servos whose torque changes are always handled).',
+        htc: 'Servos sent / read per frame (about 4.2 ms each; while moving, each servo at most every other frame).',
+      }[a_kind];
+      return [tr(head_tmp), ...lines_tmp].join(' ');
     }
 
     // Why a slot of type t is not driven by its system ('' when it is). Same rule as Meridian LITE 1.4.0
@@ -3404,6 +3523,14 @@
       a_input.value = format_define_val(def_tmp, n);
     }
 
+    // Default button (defaultBtn): sets the default value of the item and shows it in its field
+    function set_default_val(a_name) {
+      const def_tmp = find_def(a_name);
+      update_val(a_name, def_tmp.default);
+      const input_tmp = document.getElementById(a_name);
+      if (input_tmp) input_tmp.value = format_define_val(def_tmp, def_tmp.default);
+    }
+
     // Number field: an empty or invalid entry keeps the previous value, a value out of min / max is clamped
     function update_num_val(a_name, a_input) {
       const def_tmp = find_def(a_name);
@@ -3511,6 +3638,10 @@
       } else if (a_def.type === 'number' && a_def.hex) {
         range_html_tmp = `<span class="config-range">${format_define_val(a_def, a_def.min)} - ${format_define_val(a_def, a_def.max)}${a_def.unit ? ' ' + a_def.unit : ''}</span>`;
         input_html_tmp = `<input type="text" id="${a_def.name}" value="${escape_html(format_define_val(a_def, val_tmp))}" spellcheck="false" onchange="update_hex_val('${a_def.name}', this)">`;
+        if (a_def.defaultBtn) {
+          const default_tmp = format_define_val(a_def, a_def.default);
+          input_html_tmp = `<div class="input-with-btn">${input_html_tmp}<button class="btn btn-sm" type="button" onclick="set_default_val('${a_def.name}')" title="${escape_html(tr('Set the default value ({0})', default_tmp))}">Default</button></div>`;
+        }
       } else if (a_def.type === 'number' || (a_def.type === 'baud' && !baud_list_tmp)) {
         range_html_tmp = `<span class="config-range">${a_def.max === undefined ? '≥ ' + a_def.min : a_def.min + ' - ' + a_def.max}${a_def.unit ? ' ' + a_def.unit : ''}</span>`;
         input_html_tmp = `<input type="number" id="${a_def.name}" value="${escape_html(val_tmp)}" min="${a_def.min}" max="${a_def.max}"${a_def.step ? ` step="${a_def.step}"` : ''} onchange="update_num_val('${a_def.name}', this)">`;
@@ -4389,22 +4520,15 @@
       parse_keys_file(content_tmp);
       parse_embedded_keys_presets(content_tmp);
       keys_baseline = code_part(generate_keys_content());
-      let note_tmp = '';
-      if (keys_presets[current_preset]) {
-        // Same as config.h: the selected preset is re-applied on top of the file values
-        const file_values_tmp = JSON.stringify(keys_values);
-        apply_keys_preset(current_preset);
-        note_tmp = JSON.stringify(keys_values) === file_values_tmp
-          ? ` Preset "${current_preset}" applied.`
-          : ` Preset "${current_preset}" applied. Some values differ from keys.h.`;
-      }
+      // The fields show keys.h as it is; a keys preset is applied only when chosen
       render_keys_fields();
-      reset_import_keys();
+      current_keys_preset = '';
+      update_keys_preset_select();
       suggest_gateway();
       if (a_is_new) {
-        notify(`New keys.h. Enter the WiFi settings, then Save Keys to save it next to config.h.${note_tmp}`, 'success', 6000);
+        notify('New keys.h. Enter the WiFi settings, then Save Keys to save it next to config.h.', 'success', 6000);
       } else {
-        notify(`Keys loaded successfully.${note_tmp}`, note_tmp.includes('differ') ? 'error' : 'success');
+        notify('Keys loaded successfully.', 'success');
       }
     }
 
@@ -4424,13 +4548,8 @@
         keys_values.hasOwnProperty(a_name) && String(a_val).trim() !== ''));
     }
 
-    function apply_keys_preset(a_name) {
-      if (!keys_presets[a_name]) return false;
-      keys_values = { ...keys_values, ...non_empty_keys(keys_presets[a_name]) };
-      return true;
-    }
-
-    // Presets saved by an older editor carried keys.h values (and so wrote them into config.h)
+    // Presets saved by an older editor carried keys.h values (and so wrote them into config.h):
+    // they become keys presets of the same name
     function extract_keys_from_presets() {
       let moved_tmp = false;
       for (const [name_tmp, preset_tmp] of Object.entries(presets)) {
@@ -4482,45 +4601,130 @@
       }
     }
 
-    // Values right before the first "Import Keys from"; choosing (current) restores them
-    let keys_before_import = null;
-
-    function update_import_keys_select() {
-      const select_tmp = document.getElementById('importKeysSelect');
-      const selected_tmp = select_tmp.value;
-      const names_tmp = Object.keys(presets).filter(a_name => a_name !== current_preset && keys_presets[a_name]);
-      select_tmp.innerHTML = `<option value="">${escape_html(current_preset || 'Current values')} (current)</option>` +
-        names_tmp.map(a_name => `<option value="${escape_html(a_name)}">${escape_html(a_name)}</option>`).join('');
-      if (names_tmp.includes(selected_tmp)) {
-        select_tmp.value = selected_tmp;
-      } else {
-        select_tmp.value = '';
-        keys_before_import = null; // imported preset was deleted: its values stay as edits
+    // Texts of the keys preset dialogs and messages, one set per language (the EN / 日本語 switch)
+    const KEYS_PRESET_TEXT = {
+      en: {
+        none: '(none)',
+        add_title: 'Save keys preset',
+        add_hint: 'The keys.h values on screen (WiFi, IP addresses, ports) are stored under this name. Save Keys writes the keys presets into keys.h.',
+        add_placeholder: 'Preset name (e.g. Home WiFi)',
+        add_ok: 'Save',
+        cancel: 'Cancel',
+        exists_title: 'A keys preset "{0}" already exists. Overwrite it with the values on screen?',
+        exists_ok: 'Overwrite',
+        delete_title: 'Delete keys preset "{0}"?',
+        delete_hint: 'The values on screen do not change. Save Keys removes it from keys.h too.',
+        delete_ok: 'Delete',
+        no_keys: 'Load keys.h (Load Keys / New keys.h) first',
+        no_name: 'Enter a name',
+        bad_name: 'This name cannot be used',
+        select_first: 'Select a keys preset first',
+        added: 'Keys preset "{0}" saved. Press Save Keys to write it into keys.h.',
+        deleted: 'Keys preset "{0}" deleted. Press Save Keys to remove it from keys.h.',
+        applied: 'Keys preset "{0}" copied onto the screen. Press Save Keys to write keys.h.'
+      },
+      ja: {
+        none: '（なし）',
+        add_title: 'keys プリセットの保存',
+        add_hint: '画面の keys.h の値（WiFi・IP アドレス・ポート）を、この名前で保存します。keys プリセットは Save Keys で keys.h に書き込まれます。',
+        add_placeholder: 'プリセット名（例: 自宅WiFi）',
+        add_ok: '保存',
+        cancel: 'キャンセル',
+        exists_title: 'keys プリセット「{0}」はすでにあります。画面の値で上書きしますか？',
+        exists_ok: '上書き',
+        delete_title: 'keys プリセット「{0}」を削除しますか？',
+        delete_hint: '画面の値は変わりません。Save Keys で keys.h からも消えます。',
+        delete_ok: '削除',
+        no_keys: '先に keys.h を読み込んでください（Load Keys / New keys.h）',
+        no_name: '名前を入力してください',
+        bad_name: 'この名前は使えません',
+        select_first: '先に keys プリセットを選んでください',
+        added: 'keys プリセット「{0}」を保存しました。Save Keys を押すと keys.h に書き込まれます。',
+        deleted: 'keys プリセット「{0}」を削除しました。Save Keys を押すと keys.h からも消えます。',
+        applied: 'keys プリセット「{0}」の値を画面に入れました。Save Keys を押すと keys.h に書き込まれます。'
       }
-      // Imported values can only be saved into a loaded keys.h
-      select_tmp.disabled = !original_keys_content;
+    };
+
+    function keys_text(a_id, ...a_args) {
+      const text_tmp = (KEYS_PRESET_TEXT[ui_lang] || KEYS_PRESET_TEXT.en)[a_id];
+      return text_tmp.replace(/\{(\d+)\}/g, (a_m, a_i) => (a_i < a_args.length ? String(a_args[a_i]) : a_m));
     }
 
-    function reset_import_keys() {
-      keys_before_import = null;
-      update_import_keys_select();
-      document.getElementById('importKeysSelect').value = '';
+    function update_keys_preset_select() {
+      const select_tmp = document.getElementById('keysPresetSelect');
+      if (!Object.hasOwn(keys_presets, current_keys_preset)) current_keys_preset = '';
+      select_tmp.innerHTML = `<option value="">${escape_html(keys_text('none'))}</option>` +
+        Object.keys(keys_presets).map(a_name => `<option value="${escape_html(a_name)}">${escape_html(a_name)}</option>`).join('');
+      select_tmp.value = current_keys_preset;
+      // Keys presets are kept in keys.h, so they need a loaded (or new) keys.h
+      const no_keys_tmp = !original_keys_content;
+      select_tmp.disabled = no_keys_tmp;
+      document.getElementById('keysPresetAddBtn').disabled = no_keys_tmp;
+      document.getElementById('keysPresetDeleteBtn').disabled = no_keys_tmp || !current_keys_preset;
     }
 
-    function import_keys_from(a_name) {
-      if (!a_name) {
-        if (keys_before_import) keys_values = { ...keys_before_import };
-        keys_before_import = null;
+    // (none) only clears the selection; the values on screen stay
+    function select_keys_preset(a_name) {
+      if (a_name && Object.hasOwn(keys_presets, a_name)) {
+        // Exact copy, empty values included; a missing port gets the default of keys.h.example
+        keys_values = Object.fromEntries(Object.keys(keys_values).map(a_key => [a_key, keys_port_val(a_key, keys_presets[a_name][a_key] ?? '')]));
         render_keys_fields();
-        notify('Keys reverted to the values before import', 'success');
+        notify(keys_text('applied', a_name), 'success');
+      }
+      current_keys_preset = a_name && Object.hasOwn(keys_presets, a_name) ? a_name : '';
+      update_keys_preset_select();
+    }
+
+    function add_keys_preset() {
+      if (!original_keys_content) {
+        notify(keys_text('no_keys'), 'error');
         return;
       }
-      if (!keys_presets[a_name]) return;
-      if (!keys_before_import) keys_before_import = { ...keys_values };
-      // Exact copy, empty values included (unlike apply_keys_preset); a missing port gets the default of keys.h.example
-      keys_values = Object.fromEntries(Object.keys(keys_values).map(a_key => [a_key, keys_port_val(a_key, keys_presets[a_name][a_key] ?? '')]));
-      render_keys_fields();
-      notify(`Keys imported from "${a_name}". Save Keys to write keys.h.`, 'success');
+      show_text_dialog({
+        title: keys_text('add_title'), hint: keys_text('add_hint'), input: true,
+        placeholder: keys_text('add_placeholder'), value: current_keys_preset,
+        ok: keys_text('add_ok'), cancel: keys_text('cancel')
+      }, a_name => {
+        const name_tmp = (a_name || '').trim();
+        if (!name_tmp) {
+          notify(keys_text('no_name'), 'error');
+          return;
+        }
+        if (name_tmp === '__proto__') {
+          notify(keys_text('bad_name'), 'error');
+          return;
+        }
+        const store_tmp = () => {
+          keys_presets[name_tmp] = { ...keys_values };
+          current_keys_preset = name_tmp;
+          update_keys_preset_select();
+          notify(keys_text('added', name_tmp), 'success', 5000);
+        };
+        if (Object.hasOwn(keys_presets, name_tmp)) {
+          show_text_dialog({
+            title: keys_text('exists_title', name_tmp), ok: keys_text('exists_ok'), cancel: keys_text('cancel')
+          }, store_tmp);
+          return;
+        }
+        store_tmp();
+      });
+    }
+
+    function delete_keys_preset() {
+      const name_tmp = current_keys_preset;
+      if (!name_tmp || !Object.hasOwn(keys_presets, name_tmp)) {
+        notify(keys_text('select_first'), 'error');
+        return;
+      }
+      show_text_dialog({
+        title: keys_text('delete_title', name_tmp), hint: keys_text('delete_hint'),
+        ok: keys_text('delete_ok'), cancel: keys_text('cancel'), danger: true
+      }, () => {
+        delete keys_presets[name_tmp];
+        current_keys_preset = '';
+        update_keys_preset_select();
+        notify(keys_text('deleted', name_tmp), 'success', 5000);
+      });
     }
 
     // UDP ports of keys.h.example: used when a port is empty or not a number (an empty #define would not build)
@@ -4568,7 +4772,7 @@
           keys_is_new = false;
           keys_file_content = content_tmp;
           keys_baseline = code_part(content_tmp);
-          reset_import_keys();
+          update_keys_preset_select();
 
           notify(`Keys saved: ${await display_path(keys_file_handle)}`, 'success');
           return true;
@@ -4587,7 +4791,7 @@
         keys_is_new = false;
         keys_file_content = content_tmp;
         keys_baseline = code_part(content_tmp);
-        reset_import_keys();
+        update_keys_preset_select();
         notify('Keys saved', 'success');
         return true;
       }
@@ -4601,11 +4805,10 @@
         // A replacer function: "$$", "$&" etc. in a password are kept as they are
         content_tmp = content_tmp.replace(regex_tmp, (_, a_head) => a_head + (is_numeric_tmp ? keys_port_val(key_tmp, val_tmp) : c_string(val_tmp)));
       }
-      // Keys presets as a comment block at the end (only for presets that still exist).
+      // Keys presets as a comment block at the end.
       // "*/" in a value would end the comment: "\/" is the same character in JSON
-      const saved_tmp = Object.fromEntries(Object.entries(keys_presets).filter(([a_name]) => presets[a_name]));
-      if (Object.keys(saved_tmp).length === 0) return content_tmp;
-      const json_tmp = JSON.stringify(saved_tmp, null, 2).replace(/\*\//g, '*\\/');
+      if (Object.keys(keys_presets).length === 0) return content_tmp;
+      const json_tmp = JSON.stringify(keys_presets, null, 2).replace(/\*\//g, '*\\/');
       return `${content_tmp.trimEnd()}\n\n/*MERIDIAN_KEYS_PRESETS_BEGIN\n${json_tmp}\nMERIDIAN_KEYS_PRESETS_END*/\n`;
     }
 
@@ -5258,7 +5461,7 @@
     // a_ask: when the folder of config.h is not known, ask first (Save Config); false saves at once (Save & Build)
     // Returns 'none' (no changes), 'saved', 'failed' or 'ask' (a dialog asks)
     async function save_keys_with_cfg(a_ask = true) {
-      // The presets block at the end counts too (Save Config stores the preset into it)
+      // The keys presets block at the end counts too (a keys preset added or deleted)
       if (!original_keys_content || generate_keys_content() === keys_file_content) return 'none';
       const sibling_tmp = await sibling_keys_for_write();
       if (sibling_tmp) {
@@ -5618,7 +5821,6 @@
       ).join('');
       // No preset applied yet: show a blank box so choosing any preset fires "change"
       select_tmp.value = current_preset;
-      update_import_keys_select();
     }
 
     document.getElementById('presetSelect').addEventListener('change', function () {
@@ -5636,11 +5838,12 @@
       return !base_tmp || keys_tmp.every(a_key => JSON.stringify(a_arrays[a_key]) === base_tmp);
     }
 
-    // Per-type servo settings (FUTABA / DXL / FEETECH / XBUS / Hitec) are edited in config.h only.
-    // Presets saved while the editor showed them may still hold them; they are ignored
-    const UNEDITED_SETTINGS = ['SERVO_FTB_READ_PER_FRAME', 'SERVO_DXL_FIX_RETURN_DELAY', 'SERVO_FTC_FIX_RETURN_DELAY',
+    // Per-type servo settings (DXL / FEETECH / XBUS / Hitec) are edited in config.h only.
+    // Presets saved while the editor showed them may still hold them; they are ignored.
+    // The servos per frame of each type (PER_FRAME_SETTINGS) are edited here and kept in presets
+    const UNEDITED_SETTINGS = ['SERVO_DXL_FIX_RETURN_DELAY', 'SERVO_FTC_FIX_RETURN_DELAY',
       'SERVO_FTC_STS_RANGE', 'SERVO_FTC_SCS_RANGE', 'SERVO_FTC_SCS_SPEED', 'SERVO_XBUS_ANGLE180',
-      'SERVO_HTC_PER_FRAME', 'SERVO_HTC_US_PER_DEG', 'SERVO_HTC_SPEED'];
+      'SERVO_HTC_US_PER_DEG', 'SERVO_HTC_SPEED'];
 
     function load_preset(a_name, a_note = '') {
       const preset_tmp = presets[a_name];
@@ -5672,18 +5875,15 @@
           if (servo_arrays[a_key]) servo_arrays[a_key] = translate_part_names(servo_arrays[a_key]);
         });
       }
-      apply_keys_preset(a_name);
       // Presets saved before the open/close state was stored keep the current state
       if (Array.isArray(preset_tmp.collapsed)) apply_collapsed_sections(preset_tmp.collapsed);
       current_preset = a_name;
       remember_last_preset();
       update_preset_select();
-      reset_import_keys(); // the new preset's keys are the new base
 
       render_all_sections();
       render_servo_tables();
       update_connection_mode_radio();
-      render_keys_fields();
       if (corrupted_tmp) {
         notify(`Preset "${a_name}": servo arrays are corrupted and were NOT applied (settings only). Save Config to repair it.`, 'error');
       } else {
@@ -5713,8 +5913,6 @@
     function store_current_preset() {
       if (!current_preset || !presets[current_preset]) return;
       presets[current_preset] = preset_snapshot(presets[current_preset]);
-      // Before keys.h is loaded the fields hold defaults, so they are not stored
-      if (original_keys_content) keys_presets[current_preset] = { ...keys_values };
     }
 
     function add_preset() {
@@ -5728,7 +5926,6 @@
         // New preset starts from the values on screen
         store_current_preset();
         presets[name_tmp] = preset_snapshot();
-        if (original_keys_content) keys_presets[name_tmp] = { ...keys_values };
         current_preset = name_tmp;
         remember_last_preset();
         save_presets_to_storage();
@@ -5751,10 +5948,6 @@
         }
         presets[name_tmp] = presets[current_preset];
         delete presets[current_preset];
-        if (keys_presets[current_preset]) {
-          keys_presets[name_tmp] = keys_presets[current_preset];
-          delete keys_presets[current_preset];
-        }
         current_preset = name_tmp;
         remember_last_preset();
         save_presets_to_storage();
@@ -5770,7 +5963,6 @@
       }
       if (confirm(tr('Delete preset "{0}"?', current_preset))) {
         delete presets[current_preset];
-        delete keys_presets[current_preset];
         current_preset = '';
         remember_last_preset();
         save_presets_to_storage();
@@ -5819,7 +6011,43 @@
       document.getElementById('modalCancel').hidden = false;
       document.getElementById('modalExtra').hidden = true;
       document.getElementById('modalHint').style.display = 'none';
+      document.getElementById('modalConfirm').classList.remove('btn-danger');
       document.getElementById('modalConfirm').classList.add('btn-primary');
+    }
+
+    // A dialog whose texts are given as they are (already in the UI language), buttons included.
+    // a_opt: { title, hint, input, placeholder, value, ok, cancel, danger }. a_callback gets the input text
+    function show_text_dialog(a_opt, a_callback) {
+      reset_modal_extra();
+      document.getElementById('modalTitle').textContent = a_opt.title;
+      const hint_tmp = document.getElementById('modalHint');
+      hint_tmp.textContent = a_opt.hint || '';
+      hint_tmp.style.display = a_opt.hint ? 'block' : 'none';
+      document.getElementById('modalInputRow').style.display = a_opt.input ? '' : 'none';
+      document.getElementById('modalCancel').textContent = a_opt.cancel;
+      const confirm_btn_tmp = document.getElementById('modalConfirm');
+      confirm_btn_tmp.textContent = a_opt.ok;
+      if (a_opt.danger) {
+        confirm_btn_tmp.classList.remove('btn-primary');
+        confirm_btn_tmp.classList.add('btn-danger');
+      }
+      const input_tmp = document.getElementById('modalInput');
+      const done_tmp = () => {
+        const value_tmp = input_tmp.value;
+        close_modal();
+        a_callback(value_tmp);
+      };
+      confirm_btn_tmp.onclick = done_tmp;
+      if (a_opt.input) {
+        input_tmp.placeholder = a_opt.placeholder || '';
+        input_tmp.value = a_opt.value || '';
+        // Enter confirms (not while the IME is converting Japanese text)
+        input_tmp.onkeydown = a_e => {
+          if (a_e.key === 'Enter' && !a_e.isComposing && a_e.keyCode !== 229) done_tmp();
+        };
+      }
+      document.getElementById('modalOverlay').classList.add('active');
+      (a_opt.input ? input_tmp : confirm_btn_tmp).focus();
     }
 
     // Button-only step. A file dialog needs its own click, so the second file (keys.h) is opened from here.
@@ -5853,6 +6081,7 @@
 
     function close_modal() {
       document.getElementById('modalOverlay').classList.remove('active');
+      document.getElementById('modalInput').onkeydown = null; // the Enter key of show_text_dialog only
     }
 
     // Notifications
@@ -6527,6 +6756,8 @@
       let unsaved_tmp = [];
       try {
         unsaved_tmp = unsaved_files();
+        // A keys preset added or deleted but not saved yet (not part of the build, so only asked here)
+        if (original_keys_content && keys_file_content && generate_keys_content() !== keys_file_content) unsaved_tmp.push('keys.h');
       } catch (e) {
         return; // a broken state must not block closing the tab
       }
