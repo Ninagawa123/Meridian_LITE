@@ -1120,7 +1120,11 @@ inline bool mrd_servo_baud_ck(const char *a_line_name, const char *a_proto, unsi
 struct MrdServoLineState {
   int8_t m_torque[MRD_SERVO_SLOTS]; // 各サーボに最後に送ったトルク状態(-1:不明, 0:OFF, 1:ON). 不明なら次のフレームで送る
   uint8_t m_torque_refresh = 0;     // トルク状態を送り直すまでのフレーム数のカウンタ
-  uint8_t m_read_cursor = 0;        // 順番に読み出す場合の次の位置(サーボのインデックス, またはFEETECHの読む系列)
+  uint8_t m_read_cursor = 0;        // 現在位置を順番に読む場合の次の位置(サーボのインデックス)
+  uint8_t m_read_cursor_sub = 0;    // FEETECHのSTS/SCS混在時, SCSを順番に読む次の位置(STSは m_read_cursor)
+  uint8_t m_send_cursor = 0;        // 目標位置を順番に送る場合の次の位置(サーボのインデックス)
+  uint8_t m_series_turn = 0;        // FEETECHのSTS/SCS混在時, 次に読む系列(0:STS, 1:SCS)
+  uint8_t m_retry_cursor = 0;       // DYNAMIXEL 2.0で, SyncReadから外したサーボを個別に読む次の位置
 
   void reset() {
     for (int i = 0; i < MRD_SERVO_SLOTS; i++) {
@@ -1128,6 +1132,10 @@ struct MrdServoLineState {
     }
     m_torque_refresh = 0;
     m_read_cursor = 0;
+    m_read_cursor_sub = 0;
+    m_send_cursor = 0;
+    m_series_turn = 0;
+    m_retry_cursor = 0;
   }
 
   /// @brief 1フレームに1回呼び, 全サーボへトルク状態を送り直すフレームならtrueを返す.
@@ -1277,17 +1285,81 @@ inline void mrd_servo_past_keep(const MrdServoLineRef &a_ln, int a_ix) {
   a_ln.m_tgt[a_ix] = a_ln.m_tgt_past[a_ix];
 }
 
-/// @brief a_ix より後ろで, このフレームに問い合わせるスロットを探す(MrdServoLineRef::read_due).
-///        飛ばした通信不能のスロットは前回の値のままにする(エラー状態も変えない).
-/// @return スロット番号. なければ a_num 以上.
-inline int mrd_servo_next_due(const MrdServoLineRef &a_ln, int a_ix, int a_num) {
-  for (;;) {
-    a_ix = a_ln.next_mounted(a_ix, a_num);
-    if (a_ix >= a_num || a_ln.read_due(a_ix)) {
-      return a_ix;
-    }
-    mrd_servo_past_keep(a_ln, a_ix);
+/// @brief 1フレームに処理するサーボを選ぶ(1フレームの台数を絞り, 超える分は次のフレームで続きを処理する).
+///        対象は a_pick(スロット) が true のサーボ. そのうち a_force(スロット) が true のサーボ(トルクを切り替える等)は
+///        台数に数えず必ず選ぶ. 残りは a_cursor の位置から順に最大 a_max 台を選び, a_cursor を最後に選んだ次へ進める.
+///        a_max が0なら a_force のサーボだけを選び, a_cursor は進めない.
+/// @param a_sel 結果(選んだサーボがtrue). 要素数は a_num.
+/// @param a_cursor 前回の続きの位置(フレームをまたいで保持する. MrdServoLineState).
+/// @return 選んだサーボの数.
+template <class P, class F>
+int mrd_servo_pick_turn(bool *a_sel, uint8_t &a_cursor, int a_num, int a_max, P a_pick, F a_force) {
+  int cnt_tmp = 0;
+  for (int i = 0; i < a_num; i++) {
+    a_sel[i] = a_pick(i) && a_force(i);
+    cnt_tmp += a_sel[i] ? 1 : 0;
   }
+  if (a_num <= 0) {
+    return cnt_tmp;
+  }
+  const int start_tmp = a_cursor % a_num;
+  int left_tmp = a_max;
+  for (int n = 0; n < a_num && left_tmp > 0; n++) {
+    const int ix_tmp = (start_tmp + n) % a_num;
+    if (a_sel[ix_tmp] || !a_pick(ix_tmp)) {
+      continue;
+    }
+    a_sel[ix_tmp] = true;
+    left_tmp--;
+    cnt_tmp++;
+    a_cursor = uint8_t((ix_tmp + 1) % a_num);
+  }
+  return cnt_tmp;
+}
+
+/// @brief このフレームで現在位置を読むサーボを, 前回の続きから最大 a_max 台選ぶ(mrd_servo_pick_turn).
+///        対象はマウントされ, このフレームに問い合わせてよい(MrdServoLineRef::read_due)うえで a_pick(スロット) が true のサーボ.
+///        a_force(スロット) が true のサーボは台数に数えず必ず選ぶ. 選ばなかったサーボは前回の値にする(エラー状態は変えない).
+/// @param a_max 台数(0:a_force のサーボのみ. 読まないフレーム等).
+template <class P, class F>
+void mrd_servo_pick_reads(const MrdServoLineRef &a_ln, bool *a_sel, uint8_t &a_cursor, int a_num, int a_max, P a_pick,
+                          F a_force) {
+  mrd_servo_pick_turn(
+      a_sel, a_cursor, a_num, a_max, [&](int a_ix) { return a_ln.m_mount[a_ix] && a_ln.read_due(a_ix) && a_pick(a_ix); },
+      a_force);
+  for (int i = 0; i < a_num; i++) {
+    if (a_ln.m_mount[i] && !a_sel[i]) {
+      mrd_servo_past_keep(a_ln, i);
+    }
+  }
+}
+
+/// @brief mrd_servo_pick_reads の, 必ず選ぶサーボがない場合.
+template <class P>
+void mrd_servo_pick_reads(const MrdServoLineRef &a_ln, bool *a_sel, uint8_t &a_cursor, int a_num, int a_max, P a_pick) {
+  mrd_servo_pick_reads(a_ln, a_sel, a_cursor, a_num, a_max, a_pick, [](int) { return false; });
+}
+
+/// @brief このフレームで目標位置を送るサーボを, 前回の続きから最大 a_max 台選ぶ(SyncWrite等の返信がないパケット用).
+///        対象はマウントされ, トルクONの指示で, a_use(スロット) が true のサーボ.
+///        これからトルクONにするサーボ(最後に送ったトルク状態がONでない)は, 古い目標位置へ動かないよう台数に数えず必ず選ぶ.
+///        トルク状態を送るパケットが m_torque を書き換える前に呼ぶ.
+/// @param a_max 台数(1以上として扱う).
+template <class U>
+void mrd_servo_pick_sends(const MrdServoLineRef &a_ln, bool *a_sel, int a_num, int a_max, U a_use) {
+  mrd_servo_pick_turn(
+      a_sel, a_ln.m_st->m_send_cursor, a_num, max(a_max, 1),
+      [&](int a_ix) { return a_ln.m_mount[a_ix] && a_ln.is_on(a_ix) && a_use(a_ix); },
+      [&](int a_ix) { return a_ln.m_st->m_torque[a_ix] != 1; });
+}
+
+/// @brief a_ix より後ろで, a_sel が true のスロットを探す.
+/// @return スロット番号. なければ a_num 以上.
+inline int mrd_servo_next_sel(const bool *a_sel, int a_ix, int a_num) {
+  do {
+    a_ix++;
+  } while (a_ix < a_num && !a_sel[a_ix]);
+  return a_ix;
 }
 
 /// @brief 全サーボの値を前回の値にする(現在位置を1台も読まないフレーム).

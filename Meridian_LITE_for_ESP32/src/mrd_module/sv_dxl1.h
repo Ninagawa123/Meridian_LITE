@@ -19,11 +19,21 @@
 //   [1] 目標位置: SyncWrite(アドレス30, 2バイト). トルクONのサーボのみ.
 //   [2] トルク: ON/OFFが変わったサーボだけSyncWrite(アドレス24). MRD_SERVO_TORQUE_REFRESH_FRAMES ごとに全サーボ.
 //   [3] 現在位置: 1台ずつREAD(アドレス36, 2バイト). SyncReadがなく, BulkReadはMXのみのため.
+//   1フレームに目標位置を送るサーボ数は SERVO_DXL1_SEND_PER_FRAME 台, 現在位置を読むサーボ数は
+//   SERVO_DXL1_READ_PER_FRAME 台までとし, 超える場合は次のフレームで続きを処理する(送らないサーボは前の目標位置のまま,
+//   読まないサーボは前回の値). これからトルクONにするサーボは台数に数えず必ず目標位置を送る.
 //   機種が分からないサーボ(起動時に応答しなかった)は, 位置の尺度が決まらないため目標位置・トルクを送らず,
 //   [3] で現在位置の代わりに機種番号(アドレス0)を読む. 読めた次のフレームから通常どおり動かす.
 //   移動速度(アドレス32)は書き換えない(関節モードでは0が最大速度).
 //
 // 起動時: 応答遅延時間(アドレス5, 初期値250=500us)が0でなければ0にする(SERVO_DXL_FIX_RETURN_DELAY).
+
+#ifndef SERVO_DXL1_READ_PER_FRAME
+#define SERVO_DXL1_READ_PER_FRAME 15 // 1フレームに現在位置を読むサーボ数(config.h)
+#endif
+#ifndef SERVO_DXL1_SEND_PER_FRAME
+#define SERVO_DXL1_SEND_PER_FRAME 15 // 1フレームに目標位置を送るサーボ数(config.h)
+#endif
 
 #define DXL1_REG_MODEL_NUMBER     0
 #define DXL1_REG_RETURN_DELAY     5
@@ -378,6 +388,8 @@ protected:
       m_reading = false;
       switch (m_phase) {
       case GOAL:
+        // 送るサーボを選ぶ(トルクのパケットが m_torque を書き換える前に)
+        mrd_servo_pick_sends(m_ln, m_send, m_num, SERVO_DXL1_SEND_PER_FRAME, [this](int a_ix) { return sendable(a_ix); });
         len_tmp = build_goal();
         m_phase = TORQUE;
         break;
@@ -387,10 +399,13 @@ protected:
         if (m_skip_reads) {
           mrd_servo_past_keep_all(m_ln, m_num);
           m_phase = DONE;
+        } else { // 最大 SERVO_DXL1_READ_PER_FRAME 台. つながっていないサーボは MRD_SERVO_LOST_POLL_FRAMES フレームごと
+          mrd_servo_pick_reads(m_ln, m_read, m_ln.m_st->m_read_cursor, m_num, max(SERVO_DXL1_READ_PER_FRAME, 1),
+                               [](int) { return true; });
         }
         break;
       case READ:
-        m_ix = mrd_servo_next_due(m_ln, m_ix, m_num); // つながっていないサーボは MRD_SERVO_LOST_POLL_FRAMES フレームごと
+        m_ix = mrd_servo_next_sel(m_read, m_ix, m_num);
         if (m_ix >= m_num) {
           m_phase = DONE;
           break;
@@ -441,10 +456,10 @@ private:
                          READ,
                          DONE };
 
-  /// @brief 目標位置のSyncWriteを作る(トルクONで機種が分かっているサーボのみ).
+  /// @brief 目標位置のSyncWriteを作る(トルクONで機種が分かっていて, このフレームに送るサーボのみ).
   size_t build_goal() {
     return mrd_servo_goal_pkt(
-        m_pkt, m_ln, m_num, DXL1_REG_GOAL_POS, 2, [this](int a_ix) { return sendable(a_ix); },
+        m_pkt, m_ln, m_num, DXL1_REG_GOAL_POS, 2, [this](int a_ix) { return m_send[a_ix]; },
         [this](int a_ix, uint8_t *a_slot) {
           const Dxl1Model model_spec_tmp = mrd_dxl1_model(model(a_ix));
           const uint16_t pos_tmp = uint16_t(mrd_dxl1_deg2pos(m_ln.m_tgt[a_ix], m_ln.m_trim[a_ix], m_ln.m_cw[a_ix], model_spec_tmp));
@@ -469,6 +484,8 @@ private:
   bool m_skip_reads = false; // このフレームは現在位置を読まないか(混在時の交互読み出し, マスターコマンド2)
   bool m_reading = false;
   bool m_reading_model = false; // 直前のREADが機種番号か
+  bool m_send[MRD_SERVO_SLOTS]; // このフレームで目標位置を送るサーボ
+  bool m_read[MRD_SERVO_SLOTS]; // このフレームで現在位置を読むサーボ
   FtcSyncPacket m_pkt;          // SyncWrite(パケット形式はFEETECHと同じ)
   uint8_t m_tx[8];
   uint8_t m_rx[8]; // READの応答(位置または機種番号, 2バイト)

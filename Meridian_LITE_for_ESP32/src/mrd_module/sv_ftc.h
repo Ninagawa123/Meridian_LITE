@@ -29,11 +29,21 @@
 //   [2] トルク: ON/OFFが変わったサーボだけSyncWrite(アドレス40, 1バイト).
 //       サーボの保護機能等でトルクが切れても復帰できるよう, MRD_SERVO_TORQUE_REFRESH_FRAMES ごとに全サーボへ送り直す.
 //   [3] 現在位置: 各サーボにREAD(アドレス56, 2バイト). STSとSCSが混在する系統は, 1フレームおきに一方の系列だけ読む.
+//   1フレームに目標位置を送るサーボ数は SERVO_FTC_SEND_PER_FRAME 台(STSとSCSの合計), 現在位置を読むサーボ数は
+//   SERVO_FTC_READ_PER_FRAME 台(そのフレームに読む系列の中で)までとし, 超える場合は次のフレームで続きを処理する
+//   (送らないサーボは前の目標位置のまま, 読まないサーボは前回の値). これからトルクONにするサーボは台数に数えず必ず送る.
 //   1Mbps, 15台の試算は [1] STS 53byte=0.53ms(SCSのみなら113byte=1.13ms) + [3] 15x(要求8byte+応答8byte+α)≒3.0ms で,
 //   約3.5ms/フレーム(SCSのみで約4.1ms).
 //   サーボの応答遅延時間(アドレス7)が0でないと1台あたり最大500us遅れるため, 起動時に0にする(SERVO_FTC_FIX_RETURN_DELAY).
 //
 // 角度の扱い, トルク状態の記憶, 結果の反映は sv_base.h の共通部品を使う.
+
+#ifndef SERVO_FTC_READ_PER_FRAME
+#define SERVO_FTC_READ_PER_FRAME 15 // 1フレームに現在位置を読むサーボ数(config.h)
+#endif
+#ifndef SERVO_FTC_SEND_PER_FRAME
+#define SERVO_FTC_SEND_PER_FRAME 15 // 1フレームに目標位置を送るサーボ数(config.h)
+#endif
 
 // 命令
 #define FTC_ID_BROADCAST    0xFE // ブロードキャストID
@@ -683,6 +693,9 @@ protected:
       m_reading = false;
       switch (m_phase) {
       case GOAL_STS:
+        // 送るサーボを選ぶ(STSとSCSで共通の順番. トルクのパケットが m_torque を書き換える前に)
+        mrd_servo_pick_sends(m_ln, m_send, m_num, SERVO_FTC_SEND_PER_FRAME,
+                             [this](int a_ix) { return mrd_ftc_id_valid(m_ln.m_id[a_ix]); });
         len_tmp = build_goal(FTCSTS);
         m_phase = GOAL_SCS;
         break;
@@ -695,6 +708,7 @@ protected:
         m_phase = READ;
         select_read_series();
         keep_unread(); // 目標位置を送った後に行う(m_tgt を前回の値にするため)
+        select_reads();
         break;
       case READ:
         len_tmp = build_read();
@@ -734,7 +748,7 @@ private:
   size_t build_goal(int a_series) {
     return mrd_servo_goal_pkt(
         m_pkt, m_ln, m_num, FTC_REG_GOAL_POS, (a_series == FTCSCS) ? 6 : 2,
-        [this, a_series](int a_ix) { return m_ln.m_type[a_ix] == a_series && mrd_ftc_id_valid(m_ln.m_id[a_ix]); },
+        [this, a_series](int a_ix) { return m_ln.m_type[a_ix] == a_series && m_send[a_ix]; },
         [this, a_series](int a_ix, uint8_t *a_slot) {
           mrd_ftc_u16_put(a_slot, mrd_ftc_deg2pos(m_ln.m_tgt[a_ix], m_ln.m_trim[a_ix], m_ln.m_cw[a_ix], a_series), a_series);
           if (a_series == FTCSCS) {
@@ -754,27 +768,37 @@ private:
                                 [this](int a_ix) { return mrd_ftc_id_valid(m_ln.m_id[a_ix]); });
   }
 
-  /// @brief 次のサーボの現在位置のREADを作る(読む系列のサーボのみ). 送らないサーボはここで結果を決める.
-  ///        IDは read_due より先に確認する(DXL1/PMX/ICS とは逆). 範囲外のIDは毎フレーム失敗になる.
-  /// @return パケット長(このサーボに送らなければ0. 全サーボを終えたら m_phase = DONE).
+  /// @brief 次のサーボの現在位置のREADを作る(select_reads で選んだサーボのみ).
+  /// @return パケット長(全サーボを終えたら0で, m_phase = DONE).
   size_t build_read() {
-    do {
-      m_ix++;
-    } while (m_ix < m_num && (!m_ln.m_mount[m_ix] || (m_read_series != 0 && m_ln.m_type[m_ix] != m_read_series)));
+    m_ix = mrd_servo_next_sel(m_read, m_ix, m_num);
     if (m_ix >= m_num) {
       m_phase = DONE;
       return 0;
     }
-    if (!mrd_ftc_id_valid(m_ln.m_id[m_ix])) { // 範囲外のIDは送らず, 失敗とする
-      mrd_servo_read_apply(m_ln, m_ix, false, 0.0f);
-      return 0;
-    }
-    if (!m_ln.read_due(m_ix)) { // 通信不能のサーボは MRD_SERVO_LOST_POLL_FRAMES フレームに1回だけ問い合わせる
-      mrd_servo_past_keep(m_ln, m_ix);
-      return 0;
-    }
     m_reading = true;
     return mrd_ftc_pkt_make_read(m_tx, m_ln.m_id[m_ix], FTC_REG_PRESENT_POS, 2);
+  }
+
+  /// @brief 読む系列のサーボか(m_read_series).
+  bool in_series(int a_ix) const {
+    return m_ln.m_mount[a_ix] && m_read_series != FTC_READ_NONE &&
+           (m_read_series == 0 || m_ln.m_type[a_ix] == m_read_series);
+  }
+
+  /// @brief このフレームで現在位置を読むサーボを, 読む系列の中で前回の続きから最大 SERVO_FTC_READ_PER_FRAME 台選ぶ.
+  ///        範囲外のIDは送らず, 毎フレーム失敗とする(台数に数えない). 選ばなかったサーボは前回の値にする.
+  ///        通信不能のサーボは MRD_SERVO_LOST_POLL_FRAMES フレームに1回だけ問い合わせる(MrdServoLineRef::read_due).
+  ///        STSとSCSが混在する系統では, 系列ごとに別々の順番で回す.
+  void select_reads() {
+    for (int i = 0; i < m_num; i++) {
+      if (in_series(i) && !mrd_ftc_id_valid(m_ln.m_id[i])) {
+        mrd_servo_read_apply(m_ln, i, false, 0.0f);
+      }
+    }
+    uint8_t &cursor_tmp = (m_read_series == FTCSCS) ? m_ln.m_st->m_read_cursor_sub : m_ln.m_st->m_read_cursor;
+    mrd_servo_pick_reads(m_ln, m_read, cursor_tmp, m_num, (m_read_series == FTC_READ_NONE) ? 0 : max(SERVO_FTC_READ_PER_FRAME, 1),
+                         [this](int a_ix) { return in_series(a_ix) && mrd_ftc_id_valid(m_ln.m_id[a_ix]); });
   }
 
   /// @brief このフレームで現在位置を読む系列を決める. STSとSCSが混在する場合だけ, フレームごとに交互にする.
@@ -800,8 +824,8 @@ private:
       m_read_series = 0; // 一方の系列だけなら毎フレーム全サーボを読む
       return;
     }
-    m_read_series = (m_ln.m_st->m_read_cursor == 0) ? FTCSTS : FTCSCS;
-    m_ln.m_st->m_read_cursor = (m_ln.m_st->m_read_cursor == 0) ? 1 : 0;
+    m_read_series = (m_ln.m_st->m_series_turn == 0) ? FTCSTS : FTCSCS;
+    m_ln.m_st->m_series_turn = (m_ln.m_st->m_series_turn == 0) ? 1 : 0;
   }
 
   /// @brief このフレームで現在位置を読まない系列のサーボを前回の値にする.
@@ -818,6 +842,8 @@ private:
   Phase m_phase = GOAL_STS;
   int m_ix = -1;          // 現在位置を読んでいるサーボのインデックス
   bool m_reading = false; // 直前に準備したのがREADか
+  bool m_send[MRD_SERVO_SLOTS]; // このフレームで目標位置を送るサーボ
+  bool m_read[MRD_SERVO_SLOTS]; // このフレームで現在位置を読むサーボ
   FtcSyncPacket m_pkt;    // SyncWriteパケット
   uint8_t m_tx[8];        // READパケット
   uint8_t m_rx[8];        // READの応答(位置2バイト)

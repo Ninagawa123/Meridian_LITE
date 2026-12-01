@@ -17,6 +17,8 @@
 //       MRD_SERVO_TORQUE_REFRESH_FRAMES ごとに全サーボへ送り直す.
 //       RS30xはトルクOFF中に受けた目標位置を無視するため, 目標位置より先に送る.
 //   [2] 目標位置: ロングパケット(アドレス30, 2バイト, 0.1deg単位). トルクONのサーボのみ.
+//       1フレームに送るサーボ数は SERVO_FTB_SEND_PER_FRAME 台までとし, 超える場合は次のフレームで続きに送る
+//       (送らないサーボは前の目標位置のまま). これからトルクONにするサーボは台数に数えず必ず送る.
 //   [3] 現在位置: 各サーボに個別の読み出し要求(アドレス42, 2バイト).
 //       1フレームに読むサーボ数は SERVO_FTB_READ_PER_FRAME 台までとし, 超える場合は次のフレームで続きを読む.
 //   L/R系統は mrd_servo_lines_run で並行して進める(もう一方の系統が他のプロトコルでもよい).
@@ -26,9 +28,17 @@
 //   サーボの返信は要求の受信から最短でも100us後.
 //   460.8kbps, 15台の試算は [2] 53byte=1.15ms + [3] 1台あたり(要求8byte+応答10byte=0.39ms+100us+α)≒0.52ms.
 //   15台すべてを毎フレーム読むと約9ms となり100Hzに収まらないため, SERVO_FTB_READ_PER_FRAME で台数を絞る
-//   (既定の8台で約5.3ms. 15台なら各サーボの現在位置は2フレームに1回更新される). 目標位置は毎フレーム全台に送る.
+//   (既定の8台で約5.3ms. 15台なら各サーボの現在位置は2フレームに1回更新される).
+//   目標位置は SERVO_FTB_SEND_PER_FRAME(既定15台)で絞らなければ毎フレーム全台に送る.
 //
 // 位置値は0.1deg単位の符号付き値で, 中央が0. 可動範囲は±150deg.
+
+#ifndef SERVO_FTB_READ_PER_FRAME
+#define SERVO_FTB_READ_PER_FRAME 8 // 1フレームに現在位置を読むサーボ数(config.h)
+#endif
+#ifndef SERVO_FTB_SEND_PER_FRAME
+#define SERVO_FTB_SEND_PER_FRAME 15 // 1フレームに目標位置を送るサーボ数(config.h)
+#endif
 
 // パケット
 #define FTB_HDR_CMD_0       0xFA // 命令パケットのヘッダ
@@ -390,6 +400,7 @@ protected:
       m_reading = false;
       switch (m_phase) {
       case TORQUE:
+        select_sends(); // トルクのパケットが m_torque を書き換える前に選ぶ
         len_tmp = build_torque();
         m_phase = GOAL;
         break;
@@ -446,10 +457,10 @@ private:
                                 [this](int a_ix) { return mrd_ftb_id_valid(m_ln.m_id[a_ix]); });
   }
 
-  /// @brief 目標位置のロングパケットを作る(トルクONのサーボのみ).
+  /// @brief 目標位置のロングパケットを作る(トルクONで, このフレームに送るサーボのみ).
   size_t build_goal() {
     return mrd_servo_goal_pkt(
-        m_pkt, m_ln, m_num, FTB_REG_GOAL_POS, 2, [this](int a_ix) { return mrd_ftb_id_valid(m_ln.m_id[a_ix]); },
+        m_pkt, m_ln, m_num, FTB_REG_GOAL_POS, 2, [this](int a_ix) { return m_send[a_ix]; },
         [this](int a_ix, uint8_t *a_slot) {
           const uint16_t pos_tmp = uint16_t(int16_t(mrd_ftb_deg2pos(m_ln.m_tgt[a_ix], m_ln.m_trim[a_ix], m_ln.m_cw[a_ix])));
           a_slot[0] = pos_tmp & 0xFF;
@@ -457,30 +468,20 @@ private:
         });
   }
 
+  /// @brief このフレームで目標位置を送るサーボを, 前回の続きから最大 SERVO_FTB_SEND_PER_FRAME 台選ぶ.
+  ///        これからトルクONにするサーボは台数に数えず必ず選ぶ. 範囲外のIDは選ばない.
+  void select_sends() {
+    mrd_servo_pick_sends(m_ln, m_send, m_num, SERVO_FTB_SEND_PER_FRAME,
+                         [this](int a_ix) { return mrd_ftb_id_valid(m_ln.m_id[a_ix]); });
+  }
+
   /// @brief このフレームで現在位置を読むサーボを, 前回の続きから最大 SERVO_FTB_READ_PER_FRAME 台選ぶ.
   ///        読まないサーボは前回の値にする. 読まないフレーム(skip_reads)は1台も読まず, 順番も進めない.
   ///        このフレームに問い合わせない通信不能のサーボ(MrdServoLineRef::read_due)は読まず,
   ///        SERVO_FTB_READ_PER_FRAME の台数にも数えない.
   void select_reads() {
-    int left_tmp = m_skip_reads ? 0 : max(SERVO_FTB_READ_PER_FRAME, 1);
-    const int start_tmp = m_ln.m_st->m_read_cursor % max(m_num, 1);
-    for (int i = 0; i < m_num; i++) {
-      m_read[i] = false;
-    }
-    for (int n = 0; n < m_num && left_tmp > 0; n++) {
-      const int ix_tmp = (start_tmp + n) % m_num;
-      if (!m_ln.m_mount[ix_tmp] || !m_ln.read_due(ix_tmp)) {
-        continue;
-      }
-      m_read[ix_tmp] = true;
-      left_tmp--;
-      m_ln.m_st->m_read_cursor = (ix_tmp + 1) % m_num;
-    }
-    for (int i = 0; i < m_num; i++) {
-      if (m_ln.m_mount[i] && !m_read[i]) {
-        mrd_servo_past_keep(m_ln, i);
-      }
-    }
+    mrd_servo_pick_reads(m_ln, m_read, m_ln.m_st->m_read_cursor, m_num,
+                         m_skip_reads ? 0 : max(SERVO_FTB_READ_PER_FRAME, 1), [](int) { return true; });
   }
 
   Phase m_phase = TORQUE;
@@ -488,6 +489,7 @@ private:
   bool m_skip_reads = false;    // このフレームは現在位置を読まないか(skip_reads(). マスターコマンド2)
   bool m_reading = false;       // 直前に準備したのが読み出しか
   bool m_read[MRD_SERVO_SLOTS]; // このフレームで現在位置を読むサーボ
+  bool m_send[MRD_SERVO_SLOTS]; // このフレームで目標位置を送るサーボ
   FtbLongPacket m_pkt;          // ロングパケット
   uint8_t m_tx[8];              // 読み出し要求パケット
   uint8_t m_rx[FTB_POS_REPLY];  // 返信(位置2バイト)

@@ -20,6 +20,9 @@
 //   [3] 現在位置: SyncRead(0x82, アドレス132, 4バイト)で全サーボを1回の要求で読む. 各サーボがID順に続けて応答する.
 //   [4] 前のフレームで読めなかったサーボは[3]から外し, 1フレームに1台ずつ個別のREADで確認する.
 //       SyncReadで途中のサーボが応答しないときの後続の動きは仕様に記載がないため, 応答しないサーボは外しておく.
+//   1フレームに目標位置を送るサーボ数は SERVO_DXL2_SEND_PER_FRAME 台, [3]で読むサーボ数は SERVO_DXL2_READ_PER_FRAME 台
+//   までとし, 超える場合は次のフレームで続きを処理する(送らないサーボは前の目標位置のまま, 読まないサーボは前回の値).
+//   これからトルクONにするサーボは台数に数えず必ず目標位置を送る. [4]の1台は台数に数えない.
 //   L/R系統は mrd_servo_lines_run で並行して進める(もう一方の系統が他のプロトコルでもよい).
 //   1Mbps, 15台の試算: [1] 89byte=0.89ms + [3] 要求29byte+応答15x15byte=2.54ms. 合計約3.5ms/フレーム.
 //   サーボの応答遅延時間(アドレス9, 初期値250=500us)が0でないとSyncReadが1台あたり最大500us遅れるため,
@@ -27,6 +30,13 @@
 //   DYNAMIXEL Wizard等で1Mbps以上(ESP32は4.5Mbpsまで設定可)に変えておく.
 //
 // 位置値は0-4095が360deg, 中央2048を0degとする.
+
+#ifndef SERVO_DXL2_READ_PER_FRAME
+#define SERVO_DXL2_READ_PER_FRAME 15 // 1フレームにSyncReadで現在位置を読むサーボ数(config.h)
+#endif
+#ifndef SERVO_DXL2_SEND_PER_FRAME
+#define SERVO_DXL2_SEND_PER_FRAME 15 // 1フレームに目標位置を送るサーボ数(config.h)
+#endif
 
 // パケット
 #define DXL2_ID_BROADCAST    0xFE // ブロードキャストID
@@ -775,14 +785,18 @@ private:
                          RETRY,
                          DONE };
 
-  /// @brief 目標位置のSyncWriteを作る(トルクONのサーボのみ).
+  /// @brief 目標位置のSyncWriteを作る(トルクONで, このフレームに送るサーボのみ).
+  ///        送るサーボはトルクのパケットが m_torque を書き換える前に選ぶ.
   size_t build_goal() {
+    bool send_tmp[MRD_SERVO_SLOTS];
+    mrd_servo_pick_sends(m_ln, send_tmp, m_num, SERVO_DXL2_SEND_PER_FRAME,
+                         [this](int a_ix) { return mrd_dxl2_id_valid(m_ln.m_id[a_ix]); });
     m_pkt.start(DXL2_ID_BROADCAST, DXL2_INST_SYNC_WRITE);
     m_pkt.put16(DXL2_REG_GOAL_POS);
     m_pkt.put16(4);
     int cnt_tmp = 0;
     for (int i = 0; i < m_num; i++) {
-      if (!m_ln.m_mount[i] || !m_ln.is_on(i) || !mrd_dxl2_id_valid(m_ln.m_id[i])) {
+      if (!send_tmp[i]) {
         continue;
       }
       m_pkt.put8(m_ln.m_id[i]);
@@ -809,8 +823,9 @@ private:
     return cnt_tmp > 0 ? m_pkt.finish() : 0;
   }
 
-  /// @brief 前フレームで読めたサーボ(m_err==0)のSyncReadを作る.
+  /// @brief 前フレームで読めたサーボ(m_err==0)のうち, 前回の続きから最大 SERVO_DXL2_READ_PER_FRAME 台のSyncReadを作る.
   ///        読めなかったサーボはこのフレームの値を前回の値にしておく([4]で読めたものは上書きされる).
+  ///        選ばなかったサーボも前回の値にする(エラー状態は変えない).
   size_t build_sync_read() {
     m_pkt.start(DXL2_ID_BROADCAST, DXL2_INST_SYNC_READ);
     m_pkt.put16(DXL2_REG_PRESENT_POS);
@@ -826,12 +841,15 @@ private:
         continue;
       }
       m_excluded[i] = (m_ln.m_err[i] != 0);
-      if (m_excluded[i]) {
-        mrd_servo_past_keep(m_ln, i);
-        continue;
+    }
+    bool sel_tmp[MRD_SERVO_SLOTS];
+    mrd_servo_pick_reads(m_ln, sel_tmp, m_ln.m_st->m_read_cursor, m_num, max(SERVO_DXL2_READ_PER_FRAME, 1),
+                         [this](int a_ix) { return mrd_dxl2_id_valid(m_ln.m_id[a_ix]) && !m_excluded[a_ix]; });
+    for (int i = 0; i < m_num; i++) { // 応答は並べた順に届くので, スロットの順に並べる
+      if (sel_tmp[i]) {
+        m_pkt.put8(m_ln.m_id[i]);
+        m_sync_ix[m_sync_num++] = i;
       }
-      m_pkt.put8(m_ln.m_id[i]);
-      m_sync_ix[m_sync_num++] = i;
     }
     return m_sync_num > 0 ? m_pkt.finish() : 0;
   }
@@ -892,9 +910,9 @@ private:
   ///        つながっていないサーボ(m_stat != 0)は, 読む番のフレームだけ対象にする(MrdServoLineRef::read_due).
   size_t build_retry() {
     for (int n = 0; n < m_num; n++) {
-      const int ix_tmp = (m_ln.m_st->m_read_cursor + n) % m_num;
+      const int ix_tmp = (m_ln.m_st->m_retry_cursor + n) % m_num;
       if (m_excluded[ix_tmp] && m_ln.read_due(ix_tmp)) {
-        m_ln.m_st->m_read_cursor = (ix_tmp + 1) % m_num;
+        m_ln.m_st->m_retry_cursor = (ix_tmp + 1) % m_num;
         m_retry_ix = ix_tmp;
         m_pkt.start(m_ln.m_id[ix_tmp], DXL2_INST_READ);
         m_pkt.put16(DXL2_REG_PRESENT_POS);

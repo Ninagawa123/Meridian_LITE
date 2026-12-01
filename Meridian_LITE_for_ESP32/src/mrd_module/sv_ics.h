@@ -19,8 +19,14 @@ inline bool mrd_ics_id_valid(int a_id) { return a_id >= IcsBaseClass::MIN_ID && 
 // 通信: 8E1(パリティ偶数). 通信速度は 115200 / 625000 / 1250000bps(サーボの設定に合わせる).
 // 位置命令: 0x80+ID, 位置H(7bit), 位置L(7bit) の3バイト. 返信も3バイトで現在位置が入る. 位置0は脱力.
 // 1フレームの処理: 各サーボに位置命令を1回ずつ送り, 返信の現在位置を反映する(トルクOFFのサーボは脱力の命令).
+//   1フレームに送受信するサーボ数は SERVO_ICS_PER_FRAME 台までとし, 超える場合は次のフレームで続きを処理する
+//   (選ばなかったサーボには何も送らず, 現在位置は前回の値). トルクのON/OFFが変わるサーボは台数に数えず必ず処理する.
 // 位置値: 7500が中央(0deg), 3500〜11500 = ±135deg. 角度の変換は Meridian ライブラリ(mrd.Deg2Krs / mrd.Krs2Deg).
 // 命令にチェックサムがないため, 他の種類のサーボと同じ系統に混在させない.
+
+#ifndef SERVO_ICS_PER_FRAME
+#define SERVO_ICS_PER_FRAME 15 // 1フレームに送受信するサーボ数(config.h)
+#endif
 
 /// @brief IcsBaseClassの送受信をMrdHalfDuplexUartに委譲するICSクラス.
 ///        setPos, setFree, getKrrAllData 等は IcsBaseClass のものを使う.
@@ -36,7 +42,10 @@ public:
   void set_baud_cfg(unsigned long a_baud) { m_baud = a_baud; }
 
   /// @brief ICS用のフレーム形式(8E1)でUARTを開始する.
-  bool begin() { return m_uart.begin(m_baud, SERIAL_8E1); }
+  bool begin() {
+    m_state.reset();
+    return m_uart.begin(m_baud, SERIAL_8E1);
+  }
 
   bool synchronize(byte *a_tx_buf, byte a_tx_len, byte *a_rx_buf, byte a_rx_len) override {
     return m_uart.xfer(a_tx_buf, a_tx_len, a_rx_buf, a_rx_len);
@@ -45,7 +54,7 @@ public:
   /// @brief 半二重UART(並行送受信用).
   MrdHalfDuplexUart &uart() { return m_uart; }
 
-  /// @brief 系統の参照に渡す状態(ICSは位置命令の返信が現在位置のため, トルク状態の記憶は使わない).
+  /// @brief 系統の参照に渡す状態(最後に送ったトルク状態(位置命令か脱力か)と, 順番に処理するサーボの位置).
   MrdServoLineState m_state;
 
 private:
@@ -395,8 +404,15 @@ public:
 
 protected:
   bool next_main(MrdHduartXfer &a_x) override {
-    // 位置命令と返信は1組なので, つながっていないサーボは読まないフレームでは位置命令も送らない
-    m_ix = mrd_servo_next_due(m_ln, m_ix, m_num);
+    if (!m_picked) {
+      // 位置命令と返信は1組なので, つながっていないサーボは読まないフレームでは位置命令も送らない.
+      // 最大 SERVO_ICS_PER_FRAME 台を順番に選ぶ. トルクのON/OFFが変わるサーボは台数に数えず必ず選ぶ
+      mrd_servo_pick_reads(
+          m_ln, m_sel, m_ln.m_st->m_read_cursor, m_num, max(SERVO_ICS_PER_FRAME, 1), [](int) { return true; },
+          [this](int a_ix) { return m_ln.m_st->m_torque[a_ix] != (m_ln.is_on(a_ix) ? 1 : 0); });
+      m_picked = true;
+    }
+    m_ix = mrd_servo_next_sel(m_sel, m_ix, m_num);
     if (m_ix >= m_num) {
       return false;
     }
@@ -417,6 +433,7 @@ protected:
       m_tx[1] = 0;
       m_tx[2] = 0;
     }
+    m_ln.m_st->m_torque[m_ix] = m_ln.is_on(m_ix) ? 1 : 0; // 返信がなければ mrd_servo_read_apply が不明(-1)に戻す
     a_x.m_tx = m_tx;
     a_x.m_tx_len = sizeof(m_tx);
     return true;
@@ -432,6 +449,8 @@ protected:
 
 private:
   int m_ix = -1;
+  bool m_picked = false;       // このフレームで処理するサーボを選んだか
+  bool m_sel[MRD_SERVO_SLOTS]; // このフレームで処理するサーボ
   uint8_t m_tx[3];
   uint8_t m_rx[3];
 };

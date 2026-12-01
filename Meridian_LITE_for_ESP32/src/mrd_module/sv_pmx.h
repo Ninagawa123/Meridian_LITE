@@ -23,11 +23,17 @@
 //   [2] トルクONのサーボは MotorWRITE(目標位置), OFFのサーボは MotorREAD.
 //       どちらも返信に現在位置が入るので, 全サーボの現在位置を毎フレーム読む([1]で脱力したサーボは[1]の返信を使う).
 //   同期書き込みの命令がない(ブロードキャストは返信なし)ため, 目標位置はサーボごとに送る.
+//   1フレームに処理するサーボ数は SERVO_PMX_PER_FRAME 台までとし, 超える場合は次のフレームで続きを処理する
+//   (選ばなかったサーボには何も送らず, 現在位置は前回の値). トルクのON/OFFが変わるサーボは台数に数えず必ず処理する.
 //
 // 通信時間: 3Mbps, 1台あたり 送信10byte + 返信11byte = 約77us + サーボの応答時間(設定値 + 30us).
 //   応答時間が出荷時の値(例: 200us)なら1台約0.31ms, 15台で約4.6ms.
 //
 // 位置値は0.01deg単位の符号付き値(位置制御モード)で, 中央が0. 可動範囲は±320deg(サーボの角度制限に従う).
+
+#ifndef SERVO_PMX_PER_FRAME
+#define SERVO_PMX_PER_FRAME 15 // 1フレームに送受信するサーボ数(config.h)
+#endif
 
 // パケット
 #define PMX_HDR             0xFE // ヘッダ(2バイト)
@@ -476,8 +482,18 @@ public:
 protected:
   bool next_main(MrdHduartXfer &a_x) override {
     if (m_step == NEXT_SERVO) {
-      // ここで送るパケットはすべて返信があるので, つながっていないサーボは読む番でないフレームでは丸ごと飛ばす
-      m_ix = mrd_servo_next_due(m_ln, m_ix, m_num);
+      if (!m_picked) {
+        // ここで送るパケットはすべて返信があるので, つながっていないサーボは読む番でないフレームでは丸ごと飛ばす.
+        // 最大 SERVO_PMX_PER_FRAME 台を順番に選ぶ. トルクのON/OFFが変わるサーボは台数に数えず必ず選ぶ
+        mrd_servo_pick_reads(
+            m_ln, m_sel, m_ln.m_st->m_read_cursor, m_num, max(SERVO_PMX_PER_FRAME, 1), [](int) { return true; },
+            [this](int a_ix) {
+              int8_t want_tmp;
+              return m_ln.torque_due(a_ix, false, want_tmp);
+            });
+        m_picked = true;
+      }
+      m_ix = mrd_servo_next_sel(m_sel, m_ix, m_num);
       if (m_ix >= m_num) {
         return false;
       }
@@ -569,6 +585,8 @@ private:
   }
 
   int m_ix = -1;                 // 処理中のサーボのインデックス
+  bool m_picked = false;         // このフレームで処理するサーボを選んだか
+  bool m_sel[MRD_SERVO_SLOTS];   // このフレームで処理するサーボ
   Step m_step = NEXT_SERVO;      // 処理中のサーボの次の送信
   uint8_t m_cmd = 0;             // 直前に送ったコマンド
   uint8_t m_tx[12];              // 送信パケット(最長は位置制御に戻すMemWRITE: 8 + 4byte)
