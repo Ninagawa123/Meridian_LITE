@@ -5,6 +5,10 @@
 ._*
 ~$*
 
+# Python cache (tools/*.py, docs/scripts/*.py)
+__pycache__/
+*.py[cod]
+
 # Prerequisites
 *.d
 
@@ -51,6 +55,22 @@
 doxygen
 
 # My Project
-# keys.h (WiFi SSID / password, WiFi settings of each editor preset).
-# keys.h with placeholder values is tracked, so this does not apply to it: do not commit real values.
+# keys.h (WiFi SSID / password, PC IP, keys.h presets of the editor) is never tracked: the build stops if it is
+# (pio_config_tools.py). The template src/keys.h.example (placeholders only) is tracked; keys.h is made from it.
 keys.h
+!keys.h.example
+
+# .env: PC-specific paths (PLATFORMIO_CORE_DIR) written by the editor's helper; .env.example is tracked
+.env
+!.env.example
+
+# Per-launch token of the editor's helper (tools/editor_helper.py)
+.helper_token.js
+.helper_token.js.*.tmp
+
+# Logs of setup_mac.command / setup_windows.bat / setup_ubuntu.sh
+setup_*.log
+
+# clangd: made per PC by "pio run -t compiledb" (absolute paths)
+compile_commands.json
+.cache/
