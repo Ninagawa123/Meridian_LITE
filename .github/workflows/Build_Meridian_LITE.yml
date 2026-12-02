@@ -9,8 +9,7 @@ on:
         type: choice
         options:
           - esp32dev
-          - pico
-          - teensy40
+          - esp32wrover
       board_dir:
         description: 'Select Directory'
         required: true
@@ -23,6 +22,9 @@ on:
         required: false
         type: string
 
+permissions:
+  contents: read
+
 jobs:
   Meridian_LITE_for_ESP32:
     if: github.event.inputs.board_dir == 'Meridian_LITE_for_ESP32'
@@ -31,4 +33,4 @@ jobs:
       target_dir: Meridian_LITE_for_ESP32
       board_env: ${{inputs.board_env}}
       build_flags: ${{inputs.build_flags}}
-      firmware_name: esp32dev_firmware
+      firmware_name: ${{inputs.board_env}}_firmware

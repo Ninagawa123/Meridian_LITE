@@ -19,6 +19,9 @@ on:
         type: string
         default: 'firmware'
 
+permissions:
+  contents: read
+
 jobs:
   build:
     name: Running PlatformIO
@@ -32,9 +35,11 @@ jobs:
       uses: actions/cache@v4
       with:
         path: |
-          ${{github.workspace}}/${{inputs.target_dir}}/.cache/pip
-          ${{github.workspace}}/${{inputs.target_dir}}/.platformio/.cache
-        key: ${{ runner.os }}-pio
+          ~/.cache/pip
+          ~/.platformio
+        key: ${{ runner.os }}-pio-${{ hashFiles(format('{0}/platformio.ini', inputs.target_dir)) }}
+        restore-keys: |
+          ${{ runner.os }}-pio-
     - name: Setup Python
       uses: actions/setup-python@v5
       with:
@@ -48,6 +53,9 @@ jobs:
       run: pio run -e ${{inputs.board_env}}
       env:
         PLATFORMIO_BUILD_FLAGS: ${{inputs.build_flags}}
+        # keys.h is made from keys.h.example (placeholders): no WiFi settings in CI (pio_config_tools.py)
+        MERIDIAN_KEYS_CHECK: "0"
+        MERIDIAN_NO_REGISTER: "1"
 
     - name: Rename firmware.bin
       if: success() && '${{inputs.firmware_name}}' != 'firmware'

@@ -5,6 +5,9 @@ on:
     - main
     - develop
 
+permissions:
+  contents: read
+
 jobs:
   Build_Meridian_LITE_for_ESP32:
     uses: ./.github/workflows/_WORKFLOW_CALL_RunningPlatformIO.yml
