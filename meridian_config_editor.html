@@ -855,19 +855,91 @@
       display: none;
     }
 
+    .slot-warn.caution {
+      color: var(--text-secondary);
+    }
+
+    /* ID cell of a PWM slot (type 1 / 11): the output it is connected to */
+    .pwm-conn {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .servo-table .pwm-conn select {
+      flex: 1;
+      min-width: 90px;
+    }
+
+    .pwm-id {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .pwm-fix,
+    .pwm-gear {
+      border: none;
+      border-radius: 4px;
+      background: var(--btn-bg);
+      color: var(--text-primary);
+      font-size: 0.72rem;
+      padding: 0 0.4rem;
+      cursor: pointer;
+    }
+
+    .pwm-fix {
+      margin-left: 4px;
+    }
+
+    .pwm-gear {
+      font-size: 0.95rem;
+      line-height: 1.4;
+    }
+
+    .pwm-fix:hover,
+    .pwm-gear:hover {
+      background: var(--btn-hover);
+    }
+
+    /* Pulse settings of one slot, opened from the gear of the servo table */
+    .pwm-pop {
+      position: absolute;
+      z-index: 900;
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 0.5rem 0.6rem;
+      font-size: 0.8rem;
+    }
+
+    .pwm-pop-title {
+      font-weight: 500;
+      margin-bottom: 0.3rem;
+    }
+
+    .pwm-pop td {
+      padding: 2px 4px;
+    }
+
+    .pwm-pop input {
+      width: 80px;
+      padding: 0.15rem 0.3rem;
+      background: var(--bg-input);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+    }
+
+    .pwm-pop .note {
+      color: var(--danger);
+      font-size: 0.72rem;
+    }
+
     .servo-table .readonly {
       color: var(--text-muted);
       font-family: var(--font-mono);
-    }
-
-    .servo-table tr.unused td {
-      opacity: 0.55;
-    }
-
-    .servo-table td.note-cell {
-      text-align: left;
-      font-size: 0.75rem;
-      color: var(--danger);
     }
 
     .servo-table td.msg-cell {
@@ -928,13 +1000,6 @@
       align-items: center;
       gap: 0.35rem;
       cursor: pointer;
-    }
-
-    .pwm-maps {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0 1.5rem;
-      align-items: flex-start;
     }
 
     .servo-motion {
@@ -2022,8 +2087,7 @@
       </div>
       <div class="section-content">
         <div class="config-grid" id="pwmSettings"></div>
-        <div id="pwmSlotMaps"></div>
-        <div id="pwmSlotTable"></div>
+        <div id="pwmSlotNote"></div>
       </div>
     </div>
 
@@ -2229,15 +2293,27 @@
       "Set the default value ({0})": "初期値（{0}）にする",
       "Edit config.h directly": "config.h を直接編集する",
       "Set all MT": "MT を一括設定",
-      "Slot each board pin follows": "本体の各ピンが追従するスロット",
       "PCA9685_NUM is 0: no board is used": "PCA9685_NUM が 0: ボードを使わない",
-      "Slot each channel follows": "各チャンネルが追従するスロット",
-      "The output follows the slot's command (trim and CW of the slot apply). For a slot without a UART servo, set its type to 1 (board pin) / 11 (PCA9685) in the servo table.": "出力はスロットの指令値に従う（スロットのトリムと CW が効く）。UART サーボのないスロットは、サーボ表で種類を 1（本体ピン）/ 11（PCA9685）にする。",
       "min above max": "min が max より大きい",
       "pulse outside 0-20000 us": "パルスが 0-20000 us の範囲外",
       "Not all of {0} are in config.h: edit them there.": "{0} の一部が config.h にない: config.h で編集する。",
       "pulse = center + angle × (+90° − center) / 90; −90° is symmetric. The servo-side angle (trim + command × CW) stops at min / max": "パルス = 中心 + 角度 × (+90° − 中心) / 90。−90° は対称。サーボ側の角度（トリム + 指令値 × CW）は min / max で止まる",
-      "No slot is used for PWM (type 1 / 11 in the servo table, or a slot named in the map above).": "PWM に使うスロットがない（サーボ表で種類 1 / 11、または上の割り当てで指定したスロット）。",
+      "HW ID {0} is kept (not used by PWM)": "HW ID {0} はそのまま残る（PWM では使わない）",
+      "Pulse width and angle range of this slot": "このスロットのパルス幅と角度範囲",
+      "PWM_PIN_MODE is {0}: no PWM output": "PWM_PIN_MODE が {0}: PWM を出力しない",
+      "Set PWM_PIN_MODE to {0}": "PWM_PIN_MODE を {0} にする",
+      "{0} is not in config.h": "{0} が config.h にない",
+      "Output this slot drives": "このスロットが動かす出力",
+      "not connected: no pulse": "未割当: パルスが出ない",
+      "MT {0}, but PWM_PIN_MODE {1} outputs from {2}": "MT は {0} だが、PWM_PIN_MODE {1} なので {2} から出力",
+      "Set MT to {0}": "MT を {0} にする",
+      "Set type 1 / 11 in the servo table, then choose the output in the HW ID / PWM column and the pulse with ⚙.": "サーボ表で種類を 1 / 11 にして、「HW ID / PWM」列で出力を、⚙ でパルスを設定する。",
+      "{0} has entries the editor cannot show (edit config.h): {1}": "{0} にエディタで表示できない割当がある（config.h で編集する）: {1}",
+      "Remove {0} from this slot": "このスロットから {0} を外す",
+      "{0} assigned, but MT is not 1 / 11 (WARNING at boot)": "{0} が割当済みだが、MT が 1 / 11 ではない（起動時に WARNING）",
+      "Remove connection": "割当を外す",
+      "SERVO_LINK is in a form the editor does not rewrite: change its slots in config.h too": "SERVO_LINK はエディタが書き換えない形: config.h のスロットも直す",
+      "The type is no longer PWM: {0} still follow {1}. Remove the connection too? If kept, the board prints a WARNING at boot.": "PWM の種類ではなくなった: {0} がまだ {1} に追従している。割当も外す？ 残すと起動時に WARNING が出る。",
       "choose the follower and the leader": "Follower と Leader を選ぶ",
       "{0}: slot out of range": "{0}: スロットが範囲外",
       "same slot": "同じスロット",
@@ -2859,7 +2935,6 @@
     let eeprom_page_macros = {};  // { EEPROM_P_*: bit } of the loaded config.h
     let present_arrays = new Set();
     let servo_link_uneditable = false;  // SERVO_LINK is written in a form the editor does not rewrite
-    let show_all_pwm_slots = false;
 
     // Presets
     let presets = {};
@@ -3696,6 +3771,7 @@
     }
 
     function render_servo_tables() {
+      close_pwm_pop();
       ['L', 'R'].forEach(a_sys => {
         const container_tmp = document.getElementById(`tab${a_sys}`);
         container_tmp.innerHTML = render_servo_table(a_sys);
@@ -3724,7 +3800,6 @@
         // tabindex: column * 100 + row (so Tab moves down within same column)
         const part_tab_tmp = 100 + i;
         const mt_tab_tmp = 200 + i;
-        const id_tab_tmp = 300 + i;
         const cw_tab_tmp = 400 + i;
         const trim_tab_tmp = 500 + i;
 
@@ -3735,7 +3810,7 @@
         <td class="idx">[${String(i).padStart(2, '0')}]</td>
         <td class="part"><input type="text" tabindex="${part_tab_tmp}" value="${escape_html(servo_arrays[parts_key_tmp][i] ?? '')}" onchange="update_servo_array('${parts_key_tmp}', ${i}, this.value)"></td>
         <td><select id="${mt_key_tmp}_${i}" tabindex="${mt_tab_tmp}" onchange="update_servo_array('${mt_key_tmp}', ${i}, parseInt(this.value))">${mt_options_tmp}</select><span class="slot-warn" id="${mt_key_tmp}_${i}_warn">${warning_tmp ? '⚠ ' + warning_tmp : ''}</span></td>
-        <td><input type="number" tabindex="${id_tab_tmp}" value="${escape_html(servo_arrays[id_key_tmp][i])}" min="0" max="253" onchange="update_servo_num('${id_key_tmp}', ${i}, this, 0, 253)"></td>
+        <td id="IX${a_sys}_CONN_${i}" data-kind="${is_pwm_type(mt) ? 'pwm' : 'id'}">${is_pwm_type(mt) ? pwm_conn_html(a_sys, i) : id_input_html(a_sys, i)}</td>
         <td>
           <select tabindex="${cw_tab_tmp}" onchange="update_servo_array('${cw_key_tmp}', ${i}, parseInt(this.value))">
             <option value="1" ${servo_arrays[cw_key_tmp][i] === 1 ? 'selected' : ''}>1 (Normal)</option>
@@ -3760,7 +3835,7 @@
                 ${bulk_mt_options_tmp}
               </select>
             </th>
-            <th>HW ID</th>
+            <th>HW ID / PWM</th>
             <th>CW</th>
             <th>Trim (deg)</th>
           </tr>
@@ -3790,9 +3865,11 @@
     }
 
     function update_servo_array(a_array_name, a_idx, a_val) {
+      const was_pwm_tmp = a_array_name.endsWith('_MT') && is_pwm_type(servo_arrays[a_array_name][a_idx]);
       save_state();
       servo_arrays[a_array_name][a_idx] = a_val;
       after_slot_change(a_array_name);
+      if (was_pwm_tmp && !is_pwm_type(a_val)) offer_pwm_unmap([[a_array_name[2], a_idx]]);
     }
 
     // ID / Trim cell of the servo table: an empty or invalid entry goes back to the previous value,
@@ -3819,6 +3896,7 @@
     }
 
     function bulk_set_mt(a_array_name, a_val) {
+      const was_pwm_tmp = servo_arrays[a_array_name].map((a_t, a_i) => [a_array_name[2], a_i, is_pwm_type(a_t)]).filter(a_x => a_x[2]);
       save_state();
       for (let i = 0; i < 15; i++) {
         servo_arrays[a_array_name][i] = a_val;
@@ -3827,6 +3905,7 @@
       }
       after_slot_change(a_array_name);
       notify(`All MT set to ${a_val}`, 'success');
+      if (!is_pwm_type(a_val)) offer_pwm_unmap(was_pwm_tmp);
     }
 
     // Part names of the L system as names for the R system (Left -> Right, 左 -> 右, ひだり -> みぎ)
@@ -3847,6 +3926,7 @@
     }
 
     function copy_left_to_right() {
+      const was_pwm_tmp = servo_arrays.IXR_MT.map((a_t, a_i) => ['R', a_i, is_pwm_type(a_t)]).filter(a_x => a_x[2]);
       save_state(); // Undo restores the R system
       ['MT', 'ID', 'CW', 'TRIM', ...pwm_slot_columns()].forEach(a_col => {
         servo_arrays[`IXR_${a_col}`] = [...servo_arrays[`IXL_${a_col}`]];
@@ -3855,6 +3935,9 @@
       render_servo_tables();
       after_slot_change('IXR_MT');
       notify('L-Line copied to R-Line', 'success');
+      // An output stays on its R slot (one output drives one slot): R slots that are no longer PWM are asked about,
+      // new PWM slots on R show "not connected" until an output is chosen
+      offer_pwm_unmap(was_pwm_tmp.filter(([, a_i]) => !is_pwm_type(servo_arrays.IXR_MT[a_i])));
     }
 
     // Drag and drop for row reordering
@@ -3912,6 +3995,25 @@
         }
         arr_tmp[to_idx_tmp] = moved_tmp;
       });
+      // Slot references follow the moved rows: PWM outputs (in both maps, so switching PWM_PIN_MODE later still matches)
+      // and the follower / leader of SERVO_LINK
+      const new_ix_tmp = a_n => {
+        if (a_n === from_idx_tmp) return to_idx_tmp;
+        if (from_idx_tmp < to_idx_tmp && a_n > from_idx_tmp && a_n <= to_idx_tmp) return a_n - 1;
+        if (from_idx_tmp > to_idx_tmp && a_n >= to_idx_tmp && a_n < from_idx_tmp) return a_n + 1;
+        return a_n;
+      };
+      const moved_code_tmp = a_code => {
+        const slot_tmp = slot_of(a_code);
+        return slot_tmp && slot_tmp.sys === sys_tmp ? `SV_${sys_tmp}(${new_ix_tmp(slot_tmp.ix)})` : a_code;
+      };
+      Object.keys(SLOT_MAP_SIZES).filter(a_key => present_arrays.has(a_key)).forEach(a_key => {
+        servo_arrays[a_key] = servo_arrays[a_key].map(moved_code_tmp);
+      });
+      if (present_arrays.has('SERVO_LINK')) {
+        servo_arrays.SERVO_LINK = servo_arrays.SERVO_LINK.map(([a_f, a_l, a_d]) => [moved_code_tmp(a_f), moved_code_tmp(a_l), a_d]);
+      }
+      if (servo_link_uneditable) notify(tr('SERVO_LINK is in a form the editor does not rewrite: change its slots in config.h too'), 'error', 6000);
 
       const container_tmp = document.getElementById(`tab${sys_tmp}`);
       container_tmp.innerHTML = render_servo_table(sys_tmp);
@@ -3968,71 +4070,229 @@
     }
 
     function render_servo_extras() {
-      render_pwm_slot_maps();
-      render_pwm_slot_table();
+      refresh_pwm_conn_cells();
+      render_pwm_note();
       render_servo_link();
     }
 
-    // PWM_PIN_SLOT (PWM_PIN_MODE 1) / PCA9685_SLOT (PWM_PIN_MODE 2): which slot each output follows
-    function render_pwm_slot_maps() {
-      const box_tmp = document.getElementById('pwmSlotMaps');
+    // PWM Servos section: the outputs and pulses are set per slot in the servo table; here only what it cannot show
+    function render_pwm_note() {
+      const box_tmp = document.getElementById('pwmSlotNote');
       if (!box_tmp) return;
       const mode_tmp = defined_val('PWM_PIN_MODE');
-      const tables_tmp = [];
-      const select_html_tmp = (a_key, a_k) =>
-        `<select class="slot-select" id="${a_key}_${a_k}" onchange="update_slot_map('${a_key}', ${a_k}, this.value)">${slot_options_html(servo_arrays[a_key][a_k])}</select>`;
+      if (mode_tmp !== '1' && mode_tmp !== '2') {
+        box_tmp.innerHTML = '';
+        return;
+      }
+      const key_tmp = mode_tmp === '1' ? 'PWM_PIN_SLOT' : 'PCA9685_SLOT';
+      const lines_tmp = [`<div class="hint">${escape_html(tr('Set type 1 / 11 in the servo table, then choose the output in the HW ID / PWM column and the pulse with ⚙.'))}</div>`];
+      const warn_tmp = [];
+      if (!present_arrays.has(key_tmp)) warn_tmp.push(tr('{0} is not in config.h', key_tmp));
+      // Entries the servo table cannot show: C / D lines of the Teensy version, slots out of range, unknown text
+      const odd_tmp = pwm_outputs().filter(a_o => {
+        const code_tmp = servo_arrays[a_o.key][a_o.k];
+        const slot_tmp = slot_of(code_tmp);
+        return code_tmp !== 'SV_NONE' && (!slot_tmp || slot_tmp.ix >= 15);
+      }).map(a_o => `${a_o.label} → ${servo_arrays[a_o.key][a_o.k]}`);
+      if (odd_tmp.length) warn_tmp.push(tr('{0} has entries the editor cannot show (edit config.h): {1}', key_tmp, odd_tmp.join(', ')));
+      if (!PWM_SLOT_ARRAYS.every(a_key => present_arrays.has(a_key)) && PWM_SLOT_ARRAYS.some(a_key => present_arrays.has(a_key))) {
+        warn_tmp.push(tr('Not all of {0} are in config.h: edit them there.', PWM_SLOT_ARRAYS.join(', ')));
+      }
+      box_tmp.innerHTML = lines_tmp.join('') + warn_tmp.map(a_w => `<div class="slot-warn" style="white-space:normal">⚠ ${escape_html(a_w)}</div>`).join('');
+    }
+
+    // ---- PWM slots in the servo table: MT 1 / 11 tells the intent, PWM_PIN_SLOT / PCA9685_SLOT the wiring ----
+    // The firmware drives a slot only when both agree, so the ID cell of a PWM slot shows its output.
+    // A mismatch is shown with a button that fixes it; nothing is changed without a click
+    const is_pwm_type = a_t => Number(a_t) === 1 || Number(a_t) === 11;
+
+    // Outputs of the current PWM_PIN_MODE: [{ key, k, label }]. None in mode 0, or when the map is not in config.h
+    function pwm_outputs() {
+      const mode_tmp = defined_val('PWM_PIN_MODE');
       if (mode_tmp === '1' && present_arrays.has('PWM_PIN_SLOT')) {
-        const rows_tmp = [0, 1].map(a_k =>
-          `<tr><td class="idx">GPIO${escape_html(defined_val(`PIN_PWM_${a_k}`))}</td><td>${select_html_tmp('PWM_PIN_SLOT', a_k)}</td></tr>`).join('');
-        tables_tmp.push(`<div><div class="sub-title">PWM_PIN_SLOT<span class="hint">${tr('Slot each board pin follows')}</span></div>
-      <div class="table-wrap compact-wrap"><table class="servo-table compact"><thead><tr><th>Pin</th><th>Slot</th></tr></thead><tbody>${rows_tmp}</tbody></table></div></div>`);
+        return [0, 1].map(a_k => ({ key: 'PWM_PIN_SLOT', k: a_k, label: `GPIO${defined_val(`PIN_PWM_${a_k}`)}` }));
       }
       if (mode_tmp === '2' && present_arrays.has('PCA9685_SLOT')) {
         const boards_tmp = Math.max(0, Math.min(2, Number(defined_val('PCA9685_NUM')) || 0));
-        if (boards_tmp === 0) {
-          tables_tmp.push(`<div class="sub-title">PCA9685_SLOT<span class="hint">${tr('PCA9685_NUM is 0: no board is used')}</span></div>`);
-        } else {
-          const heads_tmp = Array.from({ length: boards_tmp }, (_, a_b) =>
-            `<th>[${a_b}] ${escape_html(format_define_val(find_def(`PCA9685_ADDR_${a_b}`), defined_val(`PCA9685_ADDR_${a_b}`)))}</th>`).join('');
-          let rows_tmp = '';
-          for (let ch = 0; ch < 16; ch++) {
-            rows_tmp += `<tr><td class="idx">ch${ch}</td>${Array.from({ length: boards_tmp }, (_, a_b) => `<td>${select_html_tmp('PCA9685_SLOT', a_b * 16 + ch)}</td>`).join('')}</tr>`;
-          }
-          tables_tmp.push(`<div><div class="sub-title">PCA9685_SLOT<span class="hint">${tr('Slot each channel follows')}</span></div>
-        <div class="table-wrap compact-wrap"><table class="servo-table compact"><thead><tr><th>Ch</th>${heads_tmp}</tr></thead><tbody>${rows_tmp}</tbody></table></div></div>`);
+        return Array.from({ length: boards_tmp * 16 }, (_, a_k) =>
+          ({ key: 'PCA9685_SLOT', k: a_k, label: boards_tmp > 1 ? `[${a_k >> 4}] ch${a_k & 15}` : `ch${a_k & 15}` }));
+      }
+      return [];
+    }
+
+    function output_is_slot(a_out, a_sys, a_i) {
+      const slot_tmp = slot_of(servo_arrays[a_out.key][a_out.k]);
+      return !!slot_tmp && slot_tmp.sys === a_sys && slot_tmp.ix === a_i;
+    }
+
+    // HW ID cell of a UART slot
+    function id_input_html(a_sys, a_i) {
+      const id_key_tmp = `IX${a_sys}_ID`;
+      return `<input type="number" tabindex="${300 + a_i}" value="${escape_html(servo_arrays[id_key_tmp][a_i])}" min="0" max="253" onchange="update_servo_num('${id_key_tmp}', ${a_i}, this, 0, 253)">`
+        + `<span class="slot-warn" id="IX${a_sys}_CONN_${a_i}_warn">${uart_mapped_warn_html(a_sys, a_i)}</span>`;
+    }
+
+    // A slot that is not PWM but still named in the PWM map: the board prints a WARNING at boot
+    function uart_mapped_warn_html(a_sys, a_i) {
+      const outs_tmp = pwm_outputs().filter(a_o => output_is_slot(a_o, a_sys, a_i));
+      if (!outs_tmp.length) return '';
+      return `⚠ ${escape_html(tr('{0} assigned, but MT is not 1 / 11 (WARNING at boot)', outs_tmp.map(a_o => a_o.label).join(', ')))}`
+        + `<button type="button" class="pwm-fix" onclick="unmap_pwm_slot('${a_sys}', ${a_i})">${escape_html(tr('Remove connection'))}</button>`;
+    }
+
+    function unmap_pwm_slot(a_sys, a_i) {
+      save_state();
+      pwm_outputs().filter(a_o => output_is_slot(a_o, a_sys, a_i)).forEach(a_o => { servo_arrays[a_o.key][a_o.k] = 'SV_NONE'; });
+      render_servo_extras();
+    }
+
+    // HW ID cell of a PWM slot: the output (first one in the select, more as text), the kept ID, the gear and warnings
+    function pwm_conn_html(a_sys, a_i) {
+      const mt_tmp = Number(servo_arrays[`IX${a_sys}_MT`][a_i]);
+      const mode_tmp = defined_val('PWM_PIN_MODE');
+      const want_mode_tmp = mt_tmp === 1 ? '1' : '2';
+      const outs_tmp = pwm_outputs();
+      const mine_tmp = outs_tmp.filter(a_o => output_is_slot(a_o, a_sys, a_i));
+      const fix_btn_tmp = (a_label, a_call) => `<button type="button" class="pwm-fix" onclick="${a_call}">${escape_html(a_label)}</button>`;
+      const id_tmp = servo_arrays[`IX${a_sys}_ID`][a_i];
+      const id_html_tmp = `<span class="pwm-id" title="${escape_html(tr('HW ID {0} is kept (not used by PWM)', id_tmp))}">ID ${escape_html(id_tmp)}</span>`;
+      const gear_tmp = PWM_SLOT_ARRAYS.every(a_key => present_arrays.has(a_key))
+        ? `<button type="button" class="pwm-gear" title="${escape_html(tr('Pulse width and angle range of this slot'))}" onclick="open_pwm_pop('${a_sys}', ${a_i}, this)">⚙</button>` : '';
+      let main_tmp = '';
+      let warn_tmp = '';
+      let caution_tmp = '';
+      if (mode_tmp !== '1' && mode_tmp !== '2') {
+        main_tmp = '<span class="pwm-id">-</span>';
+        warn_tmp = escape_html(tr('PWM_PIN_MODE is {0}: no PWM output', mode_tmp))
+          + (is_absent(find_def('PWM_PIN_MODE')) ? '' : fix_btn_tmp(tr('Set PWM_PIN_MODE to {0}', want_mode_tmp), `set_pwm_mode('${want_mode_tmp}')`));
+      } else if (!outs_tmp.length) {
+        const key_tmp = mode_tmp === '1' ? 'PWM_PIN_SLOT' : 'PCA9685_SLOT';
+        main_tmp = '<span class="pwm-id">-</span>';
+        warn_tmp = escape_html(present_arrays.has(key_tmp) ? tr('PCA9685_NUM is 0: no board is used') : tr('{0} is not in config.h', key_tmp));
+      } else {
+        const first_tmp = mine_tmp[0];
+        const options_tmp = outs_tmp.map(a_o => {
+          const code_tmp = servo_arrays[a_o.key][a_o.k];
+          const slot_tmp = slot_of(code_tmp);
+          const taken_tmp = code_tmp !== 'SV_NONE' && !output_is_slot(a_o, a_sys, a_i);
+          const label_tmp = taken_tmp ? `${a_o.label} (${slot_tmp ? slot_name(slot_tmp.sys, slot_tmp.ix) : code_tmp})` : a_o.label;
+          return `<option value="${a_o.k}" ${a_o === first_tmp ? 'selected' : ''} ${taken_tmp ? 'disabled' : ''}>${escape_html(label_tmp)}</option>`;
+        }).join('');
+        main_tmp = `<select tabindex="${300 + a_i}" title="${escape_html(tr('Output this slot drives'))}"
+          onchange="set_pwm_conn('${a_sys}', ${a_i}, ${first_tmp ? first_tmp.k : -1}, Number(this.value))">
+          <option value="-1" ${first_tmp ? '' : 'selected'}>-</option>${options_tmp}</select>`;
+        // More outputs on the same slot (set in config.h): shown, and removable
+        main_tmp += mine_tmp.slice(1).map(a_o => `<button type="button" class="pwm-fix" title="${escape_html(tr('Remove {0} from this slot', a_o.label))}"
+          onclick="set_pwm_conn('${a_sys}', ${a_i}, ${a_o.k}, -1)">+${escape_html(a_o.label)} ×</button>`).join('');
+        if (!first_tmp) warn_tmp = escape_html(tr('not connected: no pulse'));
+        if (mode_tmp !== want_mode_tmp) {
+          caution_tmp = escape_html(tr('MT {0}, but PWM_PIN_MODE {1} outputs from {2}', mt_tmp, mode_tmp, mode_tmp === '1' ? 'GPIO' : 'PCA9685'))
+            + fix_btn_tmp(tr('Set MT to {0}', mode_tmp === '1' ? 1 : 11), `set_slot_mt('${a_sys}', ${a_i}, ${mode_tmp === '1' ? 1 : 11})`);
         }
       }
-      const note_tmp = tables_tmp.length
-        ? `<div class="hint" style="margin-top:0.4rem">${tr('The output follows the slot\'s command (trim and CW of the slot apply). For a slot without a UART servo, set its type to 1 (board pin) / 11 (PCA9685) in the servo table.')}</div>`
-        : '';
-      box_tmp.innerHTML = tables_tmp.length ? `<div class="pwm-maps">${tables_tmp.join('')}</div>${note_tmp}` : '';
+      return `<div class="pwm-conn">${main_tmp}${id_html_tmp}${gear_tmp}</div>`
+        + `<span class="slot-warn">${warn_tmp ? '⚠ ' + warn_tmp : ''}</span><span class="slot-warn caution">${caution_tmp}</span>`;
     }
 
-    function update_slot_map(a_key, a_k, a_val) {
+    // ID cells follow the MT: PWM rows are rebuilt, UART rows only when they were PWM, else only their warning (typing an ID keeps the focus)
+    function refresh_pwm_conn_cells() {
+      ['L', 'R'].forEach(a_sys => {
+        for (let i = 0; i < 15; i++) {
+          const td_tmp = document.getElementById(`IX${a_sys}_CONN_${i}`);
+          if (!td_tmp) continue;
+          if (is_pwm_type(servo_arrays[`IX${a_sys}_MT`][i])) {
+            td_tmp.innerHTML = pwm_conn_html(a_sys, i);
+            td_tmp.dataset.kind = 'pwm';
+          } else if (td_tmp.dataset.kind === 'pwm') {
+            td_tmp.innerHTML = id_input_html(a_sys, i);
+            td_tmp.dataset.kind = 'id';
+          } else {
+            const warn_tmp = document.getElementById(`IX${a_sys}_CONN_${i}_warn`);
+            if (warn_tmp) warn_tmp.innerHTML = uart_mapped_warn_html(a_sys, i);
+          }
+        }
+      });
+    }
+
+    // The select of the ID cell moves the first output of the slot (more outputs stay as they are)
+    function set_pwm_conn(a_sys, a_i, a_old_k, a_new_k) {
+      const key_tmp = defined_val('PWM_PIN_MODE') === '1' ? 'PWM_PIN_SLOT' : 'PCA9685_SLOT';
       save_state();
-      servo_arrays[a_key][a_k] = a_val;
-      render_pwm_slot_table();
+      if (a_old_k >= 0) servo_arrays[key_tmp][a_old_k] = 'SV_NONE';
+      if (a_new_k >= 0) servo_arrays[key_tmp][a_new_k] = `SV_${a_sys}(${a_i})`;
+      render_servo_extras();
     }
 
-    // Slots driven as PWM: type 1 / 11, or named in the map of the current PWM_PIN_MODE. { L03: ['GPIO25'], ... }
-    function pwm_slot_uses() {
-      const uses_tmp = {};
-      const add_tmp = (a_code, a_where) => {
-        const slot_tmp = slot_of(a_code);
-        if (slot_tmp) (uses_tmp[slot_name(slot_tmp.sys, slot_tmp.ix)] ||= []).push(a_where);
-      };
-      ['L', 'R'].forEach(a_sys => servo_arrays[`IX${a_sys}_MT`].forEach((a_t, a_i) => {
-        if (a_t === 1 || a_t === 11) add_tmp(`SV_${a_sys}(${a_i})`, `type ${a_t}`);
-      }));
-      const mode_tmp = defined_val('PWM_PIN_MODE');
-      if (mode_tmp === '1' && present_arrays.has('PWM_PIN_SLOT')) {
-        servo_arrays.PWM_PIN_SLOT.forEach((a_code, a_k) => add_tmp(a_code, `GPIO${defined_val(`PIN_PWM_${a_k}`)}`));
-      }
-      if (mode_tmp === '2' && present_arrays.has('PCA9685_SLOT')) {
-        const boards_tmp = Number(defined_val('PCA9685_NUM')) || 0;
-        servo_arrays.PCA9685_SLOT.forEach((a_code, a_k) => { if ((a_k >> 4) < boards_tmp) add_tmp(a_code, `PCA9685 [${a_k >> 4}] ch${a_k & 15}`); });
-      }
-      return uses_tmp;
+    function set_pwm_mode(a_mode) {
+      update_val('PWM_PIN_MODE', a_mode);
+      notify(`PWM_PIN_MODE set to ${a_mode}`, 'success');
+    }
+
+    function set_slot_mt(a_sys, a_i, a_val) {
+      update_servo_array(`IX${a_sys}_MT`, a_i, a_val);
+      const select_tmp = document.getElementById(`IX${a_sys}_MT_${a_i}`);
+      if (select_tmp) select_tmp.value = a_val;
+    }
+
+    // A slot is no longer PWM: its outputs in the current map would only give a WARNING at boot. Ask before removing them
+    function offer_pwm_unmap(a_slots) {
+      const outs_tmp = pwm_outputs().filter(a_o => a_slots.some(([a_sys, a_i]) => output_is_slot(a_o, a_sys, a_i)));
+      if (!outs_tmp.length) return;
+      const names_tmp = [...new Set(outs_tmp.map(a_o => { const s = slot_of(servo_arrays[a_o.key][a_o.k]); return slot_name(s.sys, s.ix); }))];
+      show_confirm(tr('The type is no longer PWM: {0} still follow {1}. Remove the connection too? If kept, the board prints a WARNING at boot.',
+        outs_tmp.map(a_o => a_o.label).join(', '), names_tmp.join(', ')), tr('Remove connection'), () => {
+        save_state();
+        outs_tmp.forEach(a_o => { servo_arrays[a_o.key][a_o.k] = 'SV_NONE'; });
+        render_servo_extras();
+      });
+    }
+
+    // Gear of the servo table: the same pulse settings as the PWM table, for one slot
+    function open_pwm_pop(a_sys, a_i, a_btn) {
+      close_pwm_pop();
+      const rows_tmp = [['CENTER', 'Center (us)', 1], ['P90', '+90° (us)', 1], ['MAX_DEG', 'Max (deg)', 0.1], ['MIN_DEG', 'Min (deg)', 0.1]].map(([a_col, a_label, a_step]) =>
+        `<tr><td>${a_label}</td><td><input type="number" step="${a_step}" value="${escape_html(servo_arrays[`IX${a_sys}_PWM_${a_col}`][a_i])}"
+          onchange="update_pwm_slot('IX${a_sys}_PWM_${a_col}', ${a_i}, this); refresh_pwm_pop('${a_sys}', ${a_i})"></td></tr>`).join('');
+      const pop_tmp = document.createElement('div');
+      pop_tmp.id = 'pwmPop';
+      pop_tmp.className = 'pwm-pop';
+      pop_tmp.innerHTML = `<div class="pwm-pop-title" title="${escape_html(tr('pulse = center + angle × (+90° − center) / 90; −90° is symmetric. The servo-side angle (trim + command × CW) stops at min / max'))}">${slot_name(a_sys, a_i)} ${escape_html(servo_arrays[`IX${a_sys}_PARTS`][a_i])}</div>
+        <table>${rows_tmp}<tr><td>−90° (us)</td><td class="readonly" id="pwmPopM90"></td></tr></table><div class="note" id="pwmPopNote"></div>`;
+      document.body.appendChild(pop_tmp);
+      const rect_tmp = a_btn.getBoundingClientRect();
+      pop_tmp.style.top = `${rect_tmp.bottom + window.scrollY + 4}px`;
+      pop_tmp.style.left = `${Math.max(8, Math.min(rect_tmp.left + window.scrollX, window.scrollX + document.documentElement.clientWidth - pop_tmp.offsetWidth - 8))}px`;
+      refresh_pwm_pop(a_sys, a_i);
+      pop_tmp.querySelector('input').focus();
+      setTimeout(() => {
+        document.addEventListener('mousedown', pwm_pop_outside);
+        document.addEventListener('keydown', pwm_pop_key);
+      });
+    }
+
+    function refresh_pwm_pop(a_sys, a_i) {
+      const { m90: m90_tmp, note: note_tmp } = pwm_row_note(a_sys, a_i);
+      const m90_cell_tmp = document.getElementById('pwmPopM90');
+      if (m90_cell_tmp) m90_cell_tmp.textContent = m90_tmp;
+      const note_cell_tmp = document.getElementById('pwmPopNote');
+      if (note_cell_tmp) note_cell_tmp.textContent = note_tmp;
+    }
+
+    function close_pwm_pop() {
+      const pop_tmp = document.getElementById('pwmPop');
+      // Blur first: an input removed while focused would not fire its change event
+      if (pop_tmp?.contains(document.activeElement)) document.activeElement.blur();
+      pop_tmp?.remove();
+      document.removeEventListener('mousedown', pwm_pop_outside);
+      document.removeEventListener('keydown', pwm_pop_key);
+    }
+
+    function pwm_pop_outside(a_e) {
+      if (!a_e.target.closest('#pwmPop')) close_pwm_pop();
+    }
+
+    function pwm_pop_key(a_e) {
+      if (a_e.key === 'Escape') close_pwm_pop();
     }
 
     function pwm_row_note(a_sys, a_i) {
@@ -4044,60 +4304,16 @@
       return { m90: m90_tmp, note: notes_tmp.join(' / ') };
     }
 
-    // Pulse widths and angle range per slot (IXL_PWM_* / IXR_PWM_*)
-    function render_pwm_slot_table() {
-      const box_tmp = document.getElementById('pwmSlotTable');
-      if (!box_tmp) return;
-      if (!PWM_SLOT_ARRAYS.every(a_key => present_arrays.has(a_key))) {
-        box_tmp.innerHTML = PWM_SLOT_ARRAYS.some(a_key => present_arrays.has(a_key))
-          ? `<div class="hint">${tr('Not all of {0} are in config.h: edit them there.', PWM_SLOT_ARRAYS.join(', '))}</div>` : '';
-        return;
-      }
-      const uses_tmp = pwm_slot_uses();
-      const to_num_tmp = (a_sys, a_col, a_i, a_step) =>
-        `<td><input type="number" step="${a_step}" value="${escape_html(servo_arrays[`IX${a_sys}_PWM_${a_col}`][a_i])}" onchange="update_pwm_slot('IX${a_sys}_PWM_${a_col}', ${a_i}, this)"></td>`;
-      let rows_tmp = '';
-      ['L', 'R'].forEach(a_sys => {
-        for (let i = 0; i < 15; i++) {
-          const use_tmp = uses_tmp[slot_name(a_sys, i)] || [];
-          if (!use_tmp.length && !show_all_pwm_slots) continue;
-          const { m90: m90_tmp, note: note_tmp } = pwm_row_note(a_sys, i);
-          rows_tmp += `
-        <tr class="${use_tmp.length ? '' : 'unused'}">
-          <td class="idx">${slot_name(a_sys, i)}</td>
-          <td class="part">${escape_html(servo_arrays[`IX${a_sys}_PARTS`][i])}</td>
-          <td>${escape_html(use_tmp.join(', ') || '-')}</td>
-          ${to_num_tmp(a_sys, 'CENTER', i, 1)}${to_num_tmp(a_sys, 'P90', i, 1)}
-          <td class="readonly" id="pwm_m90_${a_sys}_${i}">${m90_tmp}</td>
-          ${to_num_tmp(a_sys, 'MAX_DEG', i, 0.1)}${to_num_tmp(a_sys, 'MIN_DEG', i, 0.1)}
-          <td class="note-cell" id="pwm_note_${a_sys}_${i}">${note_tmp}</td>
-        </tr>`;
-        }
-      });
-      const head_tmp = `<div class="sub-title">Pulse width and angle range per slot<span class="hint">${tr('pulse = center + angle × (+90° − center) / 90; −90° is symmetric. The servo-side angle (trim + command × CW) stops at min / max')}</span></div>`;
-      const table_tmp = rows_tmp
-        ? `<div class="table-wrap"><table class="servo-table"><thead><tr><th>Slot</th><th>Part</th><th>Used by</th><th>Center (us)</th><th>+90° (us)</th><th>−90° (us)</th><th>Max (deg)</th><th>Min (deg)</th><th></th></tr></thead><tbody>${rows_tmp}</tbody></table></div>`
-        : `<div class="hint">${tr('No slot is used for PWM (type 1 / 11 in the servo table, or a slot named in the map above).')}</div>`;
-      box_tmp.innerHTML = `${head_tmp}${table_tmp}
-    <div class="table-actions"><label><input type="checkbox" ${show_all_pwm_slots ? 'checked' : ''} onchange="show_all_pwm_slots = this.checked; render_pwm_slot_table()"> Show all slots</label></div>`;
-    }
-
+    // Pulse settings of a slot (IXL_PWM_* / IXR_PWM_*), from the gear of the servo table
     function update_pwm_slot(a_key, a_i, a_input) {
-      const is_float_tmp = a_key.endsWith('_DEG');
       const n = Number(a_input.value);
       if (a_input.value === '' || isNaN(n)) {
         a_input.value = servo_arrays[a_key][a_i];
         return;
       }
       save_state();
-      servo_arrays[a_key][a_i] = is_float_tmp ? n : Math.trunc(n);
+      servo_arrays[a_key][a_i] = a_key.endsWith('_DEG') ? n : Math.trunc(n);
       a_input.value = servo_arrays[a_key][a_i];
-      const sys_tmp = a_key[2];
-      const { m90: m90_tmp, note: note_tmp } = pwm_row_note(sys_tmp, a_i);
-      const m90_cell_tmp = document.getElementById(`pwm_m90_${sys_tmp}_${a_i}`);
-      const note_cell_tmp = document.getElementById(`pwm_note_${sys_tmp}_${a_i}`);
-      if (m90_cell_tmp) m90_cell_tmp.textContent = m90_tmp;
-      if (note_cell_tmp) note_cell_tmp.textContent = note_tmp;
     }
 
     const used_link_rows = a_rows => a_rows.filter(a_r => !(a_r[0] === 'SV_NONE' && a_r[1] === 'SV_NONE'));
