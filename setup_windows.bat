@@ -76,6 +76,8 @@ function Invoke-Step([string]$Text, [string]$Exe, [string[]]$ArgList) {
         }) -join ' '
         $proc = Start-Process -FilePath $Exe -ArgumentList $quoted -PassThru `
             -RedirectStandardOutput $stdout -RedirectStandardError $stderr -WindowStyle Hidden
+        # Windows PowerShell 5.1: read the handle now, or ExitCode is empty after the process exits
+        $null = $proc.Handle
         # The percentage is unknown, so a block moves back and forth to show that the step is still running
         $frame = 0
         $width = 24; $block = 6; $span = $width - $block
