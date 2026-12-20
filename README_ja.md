@@ -2,43 +2,44 @@
 
 # Meridian_LITE v1.4.0
 
-Meridian_LITEは, ロボットのリアルタイムなデジタルツイン化を実現するMeridian flow systemの一部です.
-ESP32等のwifi付きマイコンボードに当リポジトリのファイルを書き込み, ロボットに搭載して使用します.
+Meridian_LITEは, ロボットのリアルタイムなデジタルツイン化を実現する[Meridian flow system](https://meridian-oss.github.io/)の一部です.  
+ESP32等のwifi付きマイコンボードに当リポジトリのファイルを書き込み, ロボットに搭載して使用します.  
 センサーやサーボを制御しながら, PC等のデバイスとロボットの状態情報を100Hzの頻度で共有することができるようになります.  
 
 <img width="100%" alt="Meridian flow system lite" src="https://raw.githubusercontent.com/Ninagawa123/Meridian_LITE/main/docs/images/Meridian_flowsystem_lite.png">
 
 ## Meridian flow systemとは
 
-システムの中核は[**Meridim90**](https://ninagawa123.github.io/Meridian_info/#Protocol/Meridim90/overview90/) というコンパクトで汎用的なデータ配列です.
-このデータ配列が中間プロトコルとしてデバイス間を高速に循環することで, リアルタイムな状態データの共有を実現します.
-Meridim90の介在により, メーカーの異なる複数のコマンドサーボやセンサ, Mujoco, ROSなど既存のさまざまな開発環境やシミュレータと共存, 連携できるようになるのが大きな強みです.    
-Meridim配列を扱うシステム全体を総称してMeridian flow system, 略称でMeridianと呼んでいます.    
+システムの中核は[**Meridim90**](https://ninagawa123.github.io/Meridian_info/#Protocol/Meridim90/overview90/) というコンパクトで汎用的なデータ配列です.  
+このデータ配列が中間プロトコルとしてデバイス間を高速に循環することで, リアルタイムな状態データの共有を実現します.  
+Meridim90の介在により, メーカーの異なる複数のコマンドサーボやセンサ, Mujoco, ROSなど既存のさまざまな開発環境やシミュレータと共存, 連携できるようになるのが大きな強みです.  
+Meridim配列を扱うシステム全体を総称してMeridian flow system, 以降Meridianと略します.  
 
 [![sync](https://img.youtube.com/vi/4ymSV_Dot-U/0.jpg)](https://www.youtube.com/watch?v=4ymSV_Dot-U)
 
 Meridian_LITE は、その ESP32（ESP32-DevKitC）版です.  
-Meridianはオープンソースプロジェクトとして2021年に開始し, 現在も様々なハードウェア, ソフトウェアへの対応を進めています.
+Meridianはオープンソースプロジェクトとして2021年に開始し, 現在も様々なハードウェア, ソフトウェアへの対応を進めています.  
 
 <br><hr>  
 
 # Getting Started
 
-セットアップ用スクリプトで開発環境を整え, ブラウザで開く設定画面（Config Editor）から ESP32 に書き込み, ブラウザ版のコンソールで通信を確かめるところまでを説明します.  
-Windows / Mac / Ubuntu で手順はほぼ同じです. OS ごとに違うところだけ分けて書いています.
-
+マイコンボードへの書き込みから起動, PCとのリアルタイム通信までを説明します.  
+Windows / Mac / Ubuntu で手順はほぼ同じです.  
+  
 ## 0. 用意するもの
 - [ESP32-DevKitC](https://www.espressif.com/en/products/devkits/esp32-devkitc/overview)（ESP32-WROOM-32 / ESP32-WROVER-E）
-- データ通信のできる USB ケーブル（充電専用のケーブルでは書き込めません）
-- WiFi につながる PC（Windows 10 / 11, macOS, Ubuntu 22.04 / 24.04）
-- **2.4GHz** の WiFi アクセスポイント（ESP32 は 5GHz にはつながりません）
-- [Google Chrome](https://www.google.com/chrome/)（Windows は Edge でも可）. ESP32 への書き込みに使います
-- [Visual Studio Code](https://code.visualstudio.com/)（VS Code）. Windows はセットアップ用スクリプトでも入れられます
+- データ通信のできる USB ケーブル（充電専用のケーブルでは書き込めません）  
+- WiFi につながる PC（Windows 10 / 11, macOS, Ubuntu 22.04 / 24.04）  
+- **2.4GHz** の WiFi アクセスポイント（ESP32 は 5GHz にはつながりません）  
+- [Google Chrome](https://www.google.com/chrome/)（Windows は Edge でも可）. ESP32 への書き込みに使います.  
+- [Visual Studio Code](https://code.visualstudio.com/)（VS Code）. Windows はセットアップ用スクリプトでも入れられます.  
+  
+## 1. ファイルをダウンロードする  
 
-## 1. ファイルをダウンロードする
 このページ右上の「Code」→「Download ZIP」でダウンロードし, わかりやすい場所に展開します（`git clone` でもかまいません）.  
-展開したフォルダ（以下「Meridian_LITE フォルダ」）には, 次のファイルが入っています.
-
+展開したフォルダ（以下「Meridian_LITE フォルダ」）には, 次のファイルが入っています.  
+  
 ```
 Meridian_LITE フォルダ
 ├── setup_windows.bat          // Windows 用セットアップ
@@ -48,57 +49,100 @@ Meridian_LITE フォルダ
 ├── Meridian_console_lite.html  // ブラウザ版コンソール
 └── Meridian_LITE_for_ESP32     // ESP32 のプログラム（config.h, keys.h など）
 ```
-
+  
 ## 2. セットアップ用スクリプトを実行する
-PlatformIO（ESP32 のビルドと書き込みに使う道具）と, ESP32 用のツール・ライブラリをまとめて入れます.
-
+PlatformIO（ESP32 のビルドと書き込みに使うツール）と, ESP32 用のツール・ライブラリをまとめて入れます.  
+  
 | OS | 起動のしかた |
 |---|---|
 | Windows | `setup_windows.bat` をダブルクリック |
 | Mac | ターミナルを開き, `bash ` （最後に空白）と入力してから `setup_mac.command` をターミナルにドラッグ＆ドロップし, Enter |
 | Ubuntu | 端末を開き, `bash ` （最後に空白）と入力してから `setup_ubuntu.sh` を端末にドラッグ＆ドロップし, Enter（「zenity がありません」と出たら `sudo apt install zenity` を実行してからやり直す） |
 
-> **Mac / Ubuntu:** スクリプトはダブルクリックせず, 上の表のとおりターミナルから起動してください. ダブルクリックすると「ファイル“setup_mac.command”は, 適切なアクセス権限がないために実行できません.」や「開発元を確認できないため開けません」と出ることがあります. そのときは「OK」を押して, ターミナルから起動し直します（`bash` で起動すれば実行権限がなくても動きます）.
-
-1. 作業の一覧（チェックリスト）が出ます. **最初からチェックが入っている作業はそのまま**にして実行します. 「［済］」は終わっている作業です.
-2. 一番下の「**最後に VS Code でプロジェクトを開く**」にもチェックを入れます.
-3. 途中で確認のダイアログが出たら「実行する」を押します. 管理者の作業（ファイアウォールなど）では, パスワードや Windows の確認画面（UAC）が出ます.
-4. 「ESP32 のツールとライブラリ」のダウンロードには数分〜十数分かかります. 進捗バーが動いている間は待ちます.
-5. 最後に結果の一覧が出ます. すべて「✔」なら完了です. 「✗」があるときは, 同じフォルダのログ（`setup_windows.log` / `setup_mac.log` / `setup_ubuntu.log`）を確認し, スクリプトをもう一度実行します（何度実行しても安全です）.
-
-- **Ubuntu**: 「dialout グループ」を入れたときは, 一度ログアウトしてログインし直してください（USB で書き込めるようになります）.
-- **Mac**: ダブルクリックで開くと macOS に止められることがあるので, 上のようにターミナルから実行してください.
-
-## 3. VS Code の制限モードを解除する（大事）
+> **Mac / Ubuntu:** スクリプトはダブルクリックせず, 上の表のとおりターミナルから起動してください. ダブルクリックすると「ファイル“setup_mac.command”は, 適切なアクセス権限がないために実行できません.」や「開発元を確認できないため開けません」と出ることがあります. そのときは「OK」を押して, ターミナルから起動し直します（`bash` で起動すれば実行権限がなくても動きます）.  
+  
+1. 作業の一覧（チェックリスト）が出ます. **最初からチェックが入っている作業はそのまま**にして実行します.  ［済］は終わっている作業です.
+2. 一番下の「**最後に VS Code でプロジェクトを開く**」にもチェックを入れます.  
+3. 途中で確認のダイアログが出たら「実行する」を押します. 管理者の作業（ファイアウォールなど）では, パスワードや Windows の確認画面（UAC）が出ます.  
+4. 「ESP32 のツールとライブラリ」のダウンロードには数分〜十数分かかります. 進捗バーが動いている間は待ちます.  
+5. 最後に結果の一覧が出ます. すべて「✔」なら完了です. 「✗」があるときは, 同じフォルダのログ（`setup_windows.log` / `setup_mac.log` / `setup_ubuntu.log`）を確認し, スクリプトをもう一度実行します（何度実行しても安全です）.  
+  
+- **Ubuntu**: 「dialout グループ」を入れたときは, 一度ログアウトしてログインし直してください（USB で書き込めるようになります）.  
+- **Mac**: ダブルクリックで開くと macOS に止められることがあるので, 上のようにターミナルから実行してください.  
+  
+## 3. VS Code の制限モードを解除する（大事）  
 スクリプトの最後で VS Code が `Meridian_LITE_for_ESP32` フォルダを開きます.  
-VS Code は, 初めて開いたフォルダを「**制限モード**」（Restricted Mode）で開きます. **制限モードのままでは PlatformIO が動かず**, このあとの「Open Config Editor」が出てきません. 次のどちらかで解除します.
-
+VS Code は, 初めて開いたフォルダを「**制限モード**」（Restricted Mode）で開きます. **制限モードのままでは PlatformIO が動かず**, このあとの「Open Config Editor」が出てきません. 次のどちらかで解除します.  
+  
 **A. 確認の画面が出たとき（初めて開いたとき）**  
 「このフォルダー内のファイルの作成者を信頼しますか?」（Do you trust the authors of the files in this folder?）と出たら,  
 →「**はい、作成者を信頼します**」（Yes, I trust the authors）を押します.  
-（「いいえ、制限モードで続行します」を押してしまったときは B へ）
-
+（「いいえ、制限モードで続行します」を押してしまったときは B へ）  
+  
 **B. すでに制限モードで開いているとき**  
-次のどれかが見えていれば制限モードです.
-- 画面の上に「制限モードは安全にコードを閲覧するためのものです…」（Restricted Mode is intended for safe code browsing…）という帯が出ている
-- 画面左下（ステータスバーの左端）に「**制限モード**」（Restricted Mode）と出ている
-
-解除のしかた:
-1. 帯の「**管理**」（Manage）, または左下の「**制限モード**」を押します.
-2. 「ワークスペースの信頼」（Workspace Trust）のタブが開きます.
+次のどれかが見えていれば制限モードです.  
+- 画面の上に「制限モードは安全にコードを閲覧するためのものです…」（Restricted Mode is intended for safe code browsing…）という帯が出ている.  
+- 画面左下（ステータスバーの左端）に「**制限モード**」（Restricted Mode）と出ている.  
+  
+解除のしかた :  
+1. 帯の「**管理**」（Manage）, または左下の「**制限モード**」を押します.  
+2. 「ワークスペースの信頼」（Workspace Trust）のタブが開きます.  
 3. 「**信頼する**」（Trust）のボタンを押します.  
-   （帯もボタンも見つからないとき: `Ctrl+Shift+P`（Mac は `Cmd+Shift+P`）→「ワークスペースの信頼を管理」（Workspaces: Manage Workspace Trust）と入力して選ぶと, 同じタブが開きます）
+   （帯もボタンも見つからないとき: `Ctrl+Shift+P`（Mac は `Cmd+Shift+P`）→「ワークスペースの信頼を管理」（Workspaces: Manage Workspace Trust）と入力して選ぶと, 同じタブが開きます）  
+  
+解除できると, 帯と左下の「制限モード」の表示が消えます.  
 
-解除できると, 帯と左下の「制限モード」の表示が消えます.
 
+## htmlファイルによるConfig.hの設定  
+  
+「meridian_config_editor.html」をChromeブラウザで開くことでも, 各種設定が可能です.  
+  
+<img width="600" alt="GettingStarted_Download" src="./docs/images/GettingStarted_html1.png">  
+1. 画面上部の「Load Config」ボタンを押し, ファイルの選択からMeridian_LITE(等) > Meridian_LITE_for_ESP32 > config.h を開く.<br>  
+2. 画面上部の「Preset:」で「ESP32_TEST」等を選択.　サーボは動作せず,ダミー信号を送信するテストモードです.  <br>  
+3. 「keys.h Settings」に現在のPCのIPアドレスを入力. (MyIPボタンで, ターミナルでのIPの調べ方が示されます.)<br>  
+4. その他,必要な項目があれば設定をします.<br>  
+5. 画面上部の「Save Config」ボタンを押すことでconfig.hが上書きされます.<br>  
+6. VS CODEに戻り, ESP32-DevKitCへアップロードします.<br>  
+
+## Meridian consoleの導入と起動
+### Meridian consoleの導入  
+PC側のMeridain通信ソフトの一つである[Meridian console](https://github.com/Ninagawa123/Meridian_console)を起動します.    
+ダウンロードや導入の方法については下記のURLに従ってください.  
+https://github.com/Ninagawa123/Meridian_console  
+
+さきほど書き留めた**ESP32's IP address**が必要となります.  
+
+### Meridian consoleの起動  
+Meridian consoleを起動し, ESP32DevKitCの電源が入っていると自動的に通信が始まります.  
+通信が成功すると, Meridian consoleが動きはじめます.  
+画面下部の **PCframe**と**BOARDframe**がカウントアップされ, **99~100Hz**の表記があれば通信成功です.
+Preset:ESP32_TESTが選択されていれば, Left系ID0番のサーボに, サインカーブの値がダミー値として送信されます.  
+  
+<img width="600" alt="GettingStarted_Download" src="./docs/images/GettingStarted_12.png">
+
+<details>
+<summary>通信ができない場合</summary>
+- Meridian consoleを起動した状態で, ESP32DevKitCを再起動してください.<br>
+- 送信, 受信のIPアドレスを確認してください.特に3番目の番号など.<br>
+- wifiルータが2.4Ghz対応で, 2.4Ghz用のSSIDに接続していることを確認してください.<br>
+- config.hの内容を確認してください.<br>
+- windowsの場合, firewall設定の変更が必要とされる場合があります.<br>
+</details>
+  
+<br><hr>  
+
+
+
+  
 **PlatformIO の準備を待つ**  
-1. 画面左端に**アリの顔のアイコン**（PlatformIO）が出るまで待ちます. 初回は PlatformIO の準備で数分かかることがあります（右下に進み具合が出ます）.
-2. アリのアイコンを押し, 「PROJECT TASKS」に `esp32dev` が出るまで待ちます.
-
-## 4. Config Editor で設定して ESP32 に書き込む
-まず **ESP32-DevKitC だけ**（ボードに挿さない状態）で動作を確かめます.
-
-1. ESP32-DevKitC を USB ケーブルで PC につなぎます.
+1. 画面左端に**アリの顔のアイコン**（PlatformIO）が出るまで待ちます. 初回は PlatformIO の準備で数分かかることがあります（右下に進み具合が出ます）.  
+2. アリのアイコンを押し, 「PROJECT TASKS」に `esp32dev` が出るまで待ちます.  
+  
+## 4. Config Editor で設定して ESP32 に書き込む  
+まず **ESP32-DevKitC だけ**（ボードに挿さない状態）で動作を確かめます.  
+  
+1. ESP32-DevKitC を USB ケーブルで PC につなぎます.  
 2. VS Code のアリのアイコン →「PROJECT TASKS」→ `esp32dev` → `Custom` → **`Open Config Editor`** を押します.  
    Chrome で Config Editor が開きます（ビルドを手伝うプログラム（helper）も一緒に起動します）.  
    OS でアニメーションを減らす設定（Ubuntu のアクセシビリティの「アニメーションを減らす」など）にしていると, 最初の演出は表示されません. 動作には関係ありません.
@@ -460,44 +504,7 @@ ESP32's IP address => 192.168.xx.xx
 ここで**ESP32's IP address**の番号を書き留めておきます.  
 (見逃した場合はESP32をリセットすればまた表示されます.)  
   
-## htmlファイルによるConfig.hの設定  
-  
-「meridian_config_editor.html」をChromeブラウザで開くことでも, 各種設定が可能です.  
-  
-<img width="600" alt="GettingStarted_Download" src="./docs/images/GettingStarted_html1.png">  
-1. 画面上部の「Load Config」ボタンを押し, ファイルの選択からMeridian_LITE(等) > Meridian_LITE_for_ESP32 > config.h を開く.<br>  
-2. 画面上部の「Preset:」で「ESP32_TEST」等を選択.　サーボは動作せず,ダミー信号を送信するテストモードです.  <br>  
-3. 「keys.h Settings」に現在のPCのIPアドレスを入力. (MyIPボタンで, ターミナルでのIPの調べ方が示されます.)<br>  
-4. その他,必要な項目があれば設定をします.<br>  
-5. 画面上部の「Save Config」ボタンを押すことでconfig.hが上書きされます.<br>  
-6. VS CODEに戻り, ESP32-DevKitCへアップロードします.<br>  
 
-## Meridian consoleの導入と起動
-### Meridian consoleの導入  
-PC側のMeridain通信ソフトの一つである[Meridian console](https://github.com/Ninagawa123/Meridian_console)を起動します.    
-ダウンロードや導入の方法については下記のURLに従ってください.  
-https://github.com/Ninagawa123/Meridian_console  
-
-さきほど書き留めた**ESP32's IP address**が必要となります.  
-
-### Meridian consoleの起動  
-Meridian consoleを起動し, ESP32DevKitCの電源が入っていると自動的に通信が始まります.  
-通信が成功すると, Meridian consoleが動きはじめます.  
-画面下部の **PCframe**と**BOARDframe**がカウントアップされ, **99~100Hz**の表記があれば通信成功です.
-Preset:ESP32_TESTが選択されていれば, Left系ID0番のサーボに, サインカーブの値がダミー値として送信されます.  
-  
-<img width="600" alt="GettingStarted_Download" src="./docs/images/GettingStarted_12.png">
-
-<details>
-<summary>通信ができない場合</summary>
-- Meridian consoleを起動した状態で, ESP32DevKitCを再起動してください.<br>
-- 送信, 受信のIPアドレスを確認してください.特に3番目の番号など.<br>
-- wifiルータが2.4Ghz対応で, 2.4Ghz用のSSIDに接続していることを確認してください.<br>
-- config.hの内容を確認してください.<br>
-- windowsの場合, firewall設定の変更が必要とされる場合があります.<br>
-</details>
-  
-<br><hr>  
 
 # Getting started 2（旧版・修正予定）
 近藤科学の小型二足ロボットキット**KHR-3HV**へのMeridian Board搭載を例に, 導入方法を説明します.  
