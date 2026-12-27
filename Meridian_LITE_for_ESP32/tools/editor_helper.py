@@ -7,7 +7,10 @@
 #    only a page that can read this folder (the editor / console opened from it) knows it.
 #    A page of another copy of Meridian_LITE that sends a wrong token gets the token written into its own
 #    Meridian_LITE_for_ESP32 folder (the page loads it again and retries), so one helper serves every copy
-#  - Also relays UDP for Meridian_console_lite.html (WebSocket /udp), which a browser cannot use itself
+#  - Also relays UDP for meridian_console_lite.html (WebSocket /udp), which a browser cannot use itself:
+#    WebSocket /udp <-> UDP (receives on PC_RECV_PORT, sends to BOARD_RECV_PORT of the board)
+#  - And Valkey (Windows: Garnet) for its "-> Valkey" / "<- Valkey" (WebSocket /valkey <-> TCP 127.0.0.1:VALKEY_PORT),
+#    the same server and keys as Meridian_console.py; it also starts / stops that server
 #  - Started by the PlatformIO task "Open Config Editor" / "Open Console", by hand (python3 tools/editor_helper.py),
 #    or from the editor through the meridian-helper:// link. Register the link once with:
 #      python3 tools/editor_helper.py --register      (remove it with --unregister)
@@ -17,8 +20,6 @@
 #  - PC-specific absolute paths are kept in .env next to meridian_config_editor.html (see .env.example):
 #      PLATFORMIO_CORE_DIR  folder of PlatformIO (default ~/.platformio)
 #    The helper writes .env when the editor saves config.h and there is none yet
-#  - Relays the UDP of the board for the browser console (Meridian_console_lite.html), because a browser
-#    cannot use UDP: WebSocket /udp <-> UDP (receives on PC_RECV_PORT, sends to BOARD_RECV_PORT of the board)
 
 import argparse
 import base64
@@ -69,6 +70,14 @@ BOARD_SWITCH_SEC = 2.0                 # the UDP relay follows another source on
 # The board is on the LAN: the UDP relay talks only to these IPv4 networks (private, link-local, loopback)
 BOARD_NETWORKS = [ipaddress.ip_network(n) for n in
                   ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "127.0.0.0/8")]
+# Valkey of Meridian_console.py (REDIS_HOST / REDIS_PORT). Windows has no Valkey: Garnet (Valkey compatible) instead
+VALKEY_HOST = "127.0.0.1"
+VALKEY_PORT = 6379
+VALKEY_WORDS = 90                      # a key holds a hash "0".."89" (Meridim90 / 100, the checksum as is)
+VALKEY_KEY_MAX = 200                   # longest key name accepted from the page
+VALKEY_RETRY_SEC = 1.0                 # a server that is off is tried again only after this (not at every frame)
+GARNET_EXE = "GarnetServer.exe"
+GARNET_WINGET_ID = "Microsoft.Garnet.DN8"
 
 
 # ---- Per-launch token (the pages read it from .helper_token.js) ----
@@ -641,6 +650,315 @@ def relay_udp(handler, ws, board_ip, recv_port, send_port):
         handler.server.last_seen = time.time()
 
 
+# ---- Valkey / Garnet (WebSocket /valkey) ----
+def valkey_server_name():
+    return "Garnet" if os.name == "nt" else "Valkey"
+
+
+def valkey_os_name():
+    return "windows" if os.name == "nt" else ("mac" if sys.platform == "darwin" else "linux")
+
+
+def valkey_online():
+    # Something answers on the port (same check as the status of Meridian_console.py)
+    try:
+        socket.create_connection((VALKEY_HOST, VALKEY_PORT), timeout=0.2).close()
+        return True
+    except OSError:
+        return False
+
+
+def find_program(name):
+    # PATH, then Homebrew (a helper started from the meridian-helper:// link may not have Homebrew in PATH)
+    found = shutil.which(name)
+    if found:
+        return found
+    for folder in ("/opt/homebrew/bin", "/usr/local/bin"):
+        path = os.path.join(folder, name)
+        if os.path.isfile(path) and os.access(path, os.X_OK):
+            return path
+    return None
+
+
+def find_garnet():
+    # GarnetServer.exe on PATH, else in the winget package folder (as Meridian_console.py)
+    found = shutil.which(GARNET_EXE)
+    if found:
+        return found
+    for root in (os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "WinGet", "Packages"),
+                 os.path.join(os.environ.get("ProgramFiles", ""), "WinGet", "Packages")):
+        hits = sorted(Path(root).glob(f"{GARNET_WINGET_ID}_*/*/{GARNET_EXE}"), reverse=True) if root else []
+        if hits:
+            return str(hits[0])
+    return None
+
+
+def valkey_server_command():
+    # Same as [Start Valkey] of Meridian_console.py: memory only. Garnet listens on all networks unless --bind
+    if os.name == "nt":
+        exe = find_garnet()
+        return [exe, "--port", str(VALKEY_PORT), "--bind", "127.0.0.1"] if exe else None
+    server = find_program("valkey-server")
+    return ([server, "--port", str(VALKEY_PORT), "--save", "", "--dir", "/tmp", "--dbfilename", "valkey_meridis.rdb"]
+            if server else None)
+
+
+class RespError(Exception):
+    pass  # an error reply of the server (the connection is still usable)
+
+
+class ValkeyConn:
+    # Minimal RESP2 client (the Python of PlatformIO has no valkey package). One request at a time
+    def __init__(self, timeout=0.5):
+        self.timeout = timeout
+        self.sock = None
+        self.reader = None
+        self.next_try = 0.0  # time.monotonic() before which a refused connect is not tried again
+
+    def close(self):
+        if self.sock:
+            try:
+                self.sock.close()
+            except OSError:
+                pass
+        self.sock = self.reader = None
+
+    def _connect(self):
+        if self.sock:
+            return
+        if time.monotonic() < self.next_try:
+            raise ConnectionError("server off")
+        try:
+            self.sock = socket.create_connection((VALKEY_HOST, VALKEY_PORT), timeout=self.timeout)
+        except OSError:
+            self.next_try = time.monotonic() + VALKEY_RETRY_SEC
+            raise
+        self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        self.reader = self.sock.makefile("rb")
+
+    def _reply(self):
+        line = self.reader.readline()
+        if not line.endswith(b"\r\n"):
+            raise ConnectionError("connection closed")
+        kind, body = line[:1], line[1:-2]
+        if kind == b"+":
+            return body.decode("utf-8", "replace")
+        if kind == b"-":
+            raise RespError(body.decode("utf-8", "replace"))
+        if kind == b":":
+            return int(body)
+        if kind == b"$":
+            n = int(body)
+            if n < 0:
+                return None
+            data = self.reader.read(n + 2)
+            if len(data) != n + 2:
+                raise ConnectionError("connection closed")
+            return data[:-2].decode("utf-8", "replace")
+        if kind == b"*":
+            n = int(body)
+            return None if n < 0 else [self._reply() for _ in range(n)]
+        raise ConnectionError(f"unexpected reply {line[:20]!r}")
+
+    def command(self, *words):
+        self._connect()
+        parts = [str(w).encode("utf-8") for w in words]
+        request = b"*%d\r\n" % len(parts) + b"".join(b"$%d\r\n%s\r\n" % (len(w), w) for w in parts)
+        try:
+            self.sock.sendall(request)
+            return self._reply()
+        except RespError:
+            raise
+        except (OSError, ValueError):
+            self.close()
+            raise ConnectionError("connection lost")
+
+
+def valkey_init_keys(keys):
+    # The keys of the page as a hash of 90 zeros, only when they do not exist yet (as Meridian_console.py)
+    conn = ValkeyConn()
+    try:
+        zeros = [w for i in range(VALKEY_WORDS) for w in (i, 0)]
+        for key in keys:
+            if conn.command("EXISTS", key) == 0:
+                conn.command("HSET", key, *zeros)
+    finally:
+        conn.close()
+
+
+def valkey_start(keys):
+    # {"ok", "message"}; a server already answering is used as it is
+    name = valkey_server_name()
+    if not valkey_online():
+        cmd = valkey_server_command()
+        if cmd is None:
+            hint = (f"winget install {GARNET_WINGET_ID}" if os.name == "nt" else
+                    "brew install valkey" if sys.platform == "darwin" else "sudo apt install valkey-server valkey-tools")
+            return {"ok": False, "message": f"{name} is not installed ({hint})"}
+        kwargs = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+        if os.name == "nt":  # no window, and not part of the helper's console
+            kwargs["creationflags"] = (getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                                       | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+        else:
+            kwargs["start_new_session"] = True  # keeps running when the helper exits
+        try:
+            proc = subprocess.Popen(cmd, **kwargs)
+        except OSError as e:
+            return {"ok": False, "message": f"{name} did not start: {e}"}
+        until = time.monotonic() + 15  # Garnet: .NET starts slowly the first time
+        while not valkey_online():
+            if proc.poll() is not None:
+                return {"ok": False, "message": f"{name} exited at once (code {proc.returncode}; port {VALKEY_PORT} in use?)"}
+            if time.monotonic() > until:
+                return {"ok": False, "message": f"{name} did not answer within 15 s"}
+            time.sleep(0.1)
+    try:
+        valkey_init_keys(keys)
+    except (OSError, RespError, ConnectionError) as e:
+        return {"ok": False, "message": f"{name} is running, but the keys were not created: {e}"}
+    return {"ok": True, "message": f"{name} is running (port {VALKEY_PORT})"}
+
+
+def garnet_stop():
+    # Garnet has no SHUTDOWN command: stops the GarnetServer.exe that listens on VALKEY_PORT (never another program)
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, timeout=5,
+                             creationflags=flags).stdout
+    except (OSError, subprocess.SubprocessError) as e:
+        return {"ok": False, "message": f"netstat failed: {e}"}
+    pids = {cols[4] for cols in (line.split() for line in out.splitlines())
+            if len(cols) == 5 and cols[1].endswith(f":{VALKEY_PORT}") and cols[3] == "LISTENING"}
+    if not pids:
+        return {"ok": True, "message": "Garnet is not running"}
+    for pid in pids:
+        try:
+            owner = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"], capture_output=True,
+                                   text=True, timeout=5, creationflags=flags).stdout
+            if GARNET_EXE.lower() not in owner.lower():
+                return {"ok": False, "message": f"port {VALKEY_PORT} is used by another program (PID {pid}): not stopped"}
+            subprocess.run(["taskkill", "/PID", pid, "/F"], capture_output=True, timeout=5, creationflags=flags)
+        except (OSError, subprocess.SubprocessError) as e:
+            return {"ok": False, "message": f"could not stop PID {pid}: {e}"}
+    return {"ok": True, "message": "Garnet stopped"}
+
+
+def valkey_shutdown(conn):
+    if os.name == "nt":
+        return garnet_stop()
+    if not valkey_online():
+        return {"ok": True, "message": "Valkey is not running"}
+    try:
+        conn.command("SHUTDOWN")  # the server closes the connection instead of answering
+    except ConnectionError:
+        pass
+    except (OSError, RespError) as e:
+        return {"ok": False, "message": f"shutdown failed: {e}"}
+    conn.close()
+    for _ in range(20):
+        if not valkey_online():
+            return {"ok": True, "message": "Valkey stopped"}
+        time.sleep(0.1)
+    return {"ok": False, "message": "Valkey is still running"}
+
+
+def valkey_key_ok(key):
+    # 1-200 characters without control characters (the same rule as vk_key_ok of the console page)
+    return (isinstance(key, str) and 0 < len(key) <= VALKEY_KEY_MAX
+            and not any(ord(c) < 32 or ord(c) == 127 for c in key))
+
+
+def valkey_values(data):
+    # HGETALL reply (flat list) -> 90 floats, or None when the key does not hold "0".."89" (as get_data of the console)
+    if not data:
+        return None
+    fields = dict(zip(data[0::2], data[1::2]))
+    try:
+        values = [float(fields[str(i)]) for i in range(len(fields))]
+    except (KeyError, ValueError):
+        return None
+    return values if len(values) == VALKEY_WORDS else None
+
+
+def relay_valkey(handler, ws):
+    # JSON messages {"op": ...}; pub (every frame) is not answered, the others are. start runs on a thread
+    conn = ValkeyConn()
+    with handler.server.lock:
+        handler.server.relays += 1  # the helper does not exit while a console is connected
+    ws.send_json({"type": "hello", "server": valkey_server_name(), "os": valkey_os_name(), "port": VALKEY_PORT})
+    pub_error = [None]  # last error of pub, sent once when it changes
+
+    def answer(body):
+        try:
+            ws.send_json(body)
+        except OSError:
+            pass
+
+    def start(keys):
+        result = valkey_start(keys)
+        conn.next_try = 0.0  # a server that was off is tried again at once (not after VALKEY_RETRY_SEC)
+        answer({"type": "start", **result, "online": valkey_online()})
+
+    try:
+        while True:
+            frame = ws.receive()
+            if frame is None:
+                break
+            handler.server.last_seen = time.time()
+            try:
+                msg = json.loads(frame[1])
+                op = msg.get("op")
+            except (ValueError, AttributeError):
+                continue
+            key = msg.get("key")
+            try:
+                if op == "pub":
+                    values = msg.get("values")
+                    if not valkey_key_ok(key) or not isinstance(values, list) or len(values) != VALKEY_WORDS:
+                        continue
+                    fields = [w for i, v in enumerate(values) for w in (i, repr(float(v)))]
+                    try:
+                        conn.command("HSET", key, *fields)
+                        error = None
+                    except (ConnectionError, OSError, RespError) as e:
+                        error = str(e)
+                    if error != pub_error[0]:
+                        pub_error[0] = error
+                        answer({"type": "pub", "ok": error is None, "error": error})
+                elif op == "sub":
+                    if not valkey_key_ok(key):
+                        continue
+                    try:
+                        answer({"type": "sub", "key": key, "values": valkey_values(conn.command("HGETALL", key))})
+                    except (ConnectionError, OSError, RespError) as e:
+                        answer({"type": "sub", "key": key, "values": None, "error": str(e)})
+                elif op == "status":
+                    online = valkey_online()
+                    if online:
+                        conn.next_try = 0.0  # started elsewhere (setup, Meridian_console.py): connect at once
+                    answer({"type": "status", "online": online, "server": valkey_server_name()})
+                elif op == "start":
+                    keys = [k for k in msg.get("keys", []) if valkey_key_ok(k)][:100]
+                    threading.Thread(target=start, args=(keys,), daemon=True).start()
+                elif op == "reset":
+                    conn.command("FLUSHALL")
+                    answer({"type": "reset", "ok": True, "message": "all keys deleted (FLUSHALL)"})
+                elif op == "shutdown":
+                    answer({"type": "shutdown", **valkey_shutdown(conn), "online": valkey_online()})
+                elif op == "keys":
+                    answer({"type": "keys", "keys": sorted(conn.command("KEYS", "*") or [])})
+            except (ConnectionError, OSError, RespError) as e:
+                answer({"type": op or "error", "ok": False, "message": f"not connected: {e}", "online": valkey_online()})
+    except (OSError, ConnectionError):
+        pass
+    finally:
+        conn.close()
+        ws.close()
+        with handler.server.lock:
+            handler.server.relays -= 1
+        handler.server.last_seen = time.time()
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "MeridianEditorHelper/1"
 
@@ -705,10 +1023,16 @@ class Handler(BaseHTTPRequestHandler):
             self._send(400, {"error": "ip must be the LAN IPv4 address of the board (10.x, 172.16-31.x, 192.168.x, "
                                       "169.254.x, 127.x), ports 1024-65535"})
             return
+        ws = self._upgrade_websocket()
+        if ws:
+            relay_udp(self, ws, board_ip, recv_port, send_port)
+
+    def _upgrade_websocket(self):
+        # Answers the WebSocket handshake; None (after a 400) when the request is not a WebSocket upgrade
         key = self.headers.get("Sec-WebSocket-Key", "")
         if self.headers.get("Upgrade", "").lower() != "websocket" or not key:
             self._send(400, {"error": "WebSocket only"})
-            return
+            return None
         accept = base64.b64encode(hashlib.sha1((key + WS_GUID).encode("ascii")).digest()).decode("ascii")
         self.protocol_version = "HTTP/1.1"  # browsers accept the WebSocket upgrade from HTTP/1.1 only
         self.send_response(101)
@@ -722,7 +1046,7 @@ class Handler(BaseHTTPRequestHandler):
             self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)  # small frames go out at once
         except OSError:
             pass
-        relay_udp(self, WebSocket(self.rfile, self.wfile), board_ip, recv_port, send_port)
+        return WebSocket(self.rfile, self.wfile)
 
     def do_GET(self):
         url = urlparse(self.path)
@@ -732,6 +1056,11 @@ class Handler(BaseHTTPRequestHandler):
         builder = self.server.builder
         if url.path == "/udp":
             self._open_udp_relay(url.query)
+            return
+        if url.path == "/valkey":
+            ws = self._upgrade_websocket()
+            if ws:
+                relay_valkey(self, ws)
             return
         if url.path == "/status":
             project = project_from_query(url.query, self.server.default_project)

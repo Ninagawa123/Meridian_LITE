@@ -1,7 +1,7 @@
 # PlatformIO extra script for Meridian_LITE
 #  - Custom task "Open Config Editor": opens ../meridian_config_editor.html in Chrome
 #    and starts tools/editor_helper.py, which runs "pio run" for the editor's Build button
-#  - Custom task "Open Console": opens ../Meridian_console_lite.html in Chrome
+#  - Custom task "Open Console": opens ../meridian_console_lite.html in Chrome
 #    and starts tools/editor_helper.py, which relays the console's UDP
 #  - Pre-build check: prints the main config.h settings and warns about risky ones
 #  - keys.h: made from src/keys.h.example if it does not exist (never overwritten). Before a build, the build stops
@@ -24,7 +24,7 @@ Import("env")  # noqa: F821  (provided by PlatformIO/SCons)
 PROJECT_DIR = env.subst("$PROJECT_DIR")  # noqa: F821
 CONFIG_PATH = os.path.join(PROJECT_DIR, "src", "config.h")
 EDITOR_PATH = os.path.normpath(os.path.join(PROJECT_DIR, "..", "meridian_config_editor.html"))
-CONSOLE_PATH = os.path.normpath(os.path.join(PROJECT_DIR, "..", "Meridian_console_lite.html"))
+CONSOLE_PATH = os.path.normpath(os.path.join(PROJECT_DIR, "..", "meridian_console_lite.html"))
 HELPER_PATH = os.path.join(PROJECT_DIR, "tools", "editor_helper.py")
 SRC_DIR = os.path.join(PROJECT_DIR, "src")
 KEYS_PATH = os.path.join(SRC_DIR, "keys.h")
@@ -156,7 +156,7 @@ env.AddCustomTarget(  # noqa: F821
     dependencies=None,
     actions=[open_console],
     title="Open Console",
-    description="Open Meridian_console_lite.html in Chrome",
+    description="Open meridian_console_lite.html in Chrome",
     always_build=True,
 )
 
