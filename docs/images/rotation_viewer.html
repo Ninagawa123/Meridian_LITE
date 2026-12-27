@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rotation Reference</title>
+<!--
+  Window of the [Rotation Reference] button of meridian_console_lite.html (Trim Setting).
+  Shows rotation_guide.png (next to this file). Same as the Rotation Reference window of Meridian_console.py:
+  - wheel / two-finger scroll / pinch: zoom at the mouse (fit to the window .. 200% of the image)
+  - drag: move, double-click or [Fit]: fit to the window, [Close]: close
+  - closes when the console page is closed
+-->
+<style>
+  :root {
+    color-scheme: light;
+    --bg-primary: #1f4066;     /* same tokens as meridian_console_lite.html */
+    --bg-secondary: #ffffff;
+    --btn-bg: #e1f0fb;
+    --btn-hover: #cde6f8;
+    --accent-text: #0369a1;
+    --text-primary: #10293d;
+    --text-secondary: #46627a;
+    --border-strong: rgba(14, 90, 140, 0.24);
+    --err: #dc2626;
+    --radius: 8px;
+    --font: 'Ubuntu', 'Segoe UI', system-ui, sans-serif;
+    --mono: 'Ubuntu Mono', 'Consolas', monospace;
+    --bar-h: 44px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg-primary); color: var(--text-primary);
+               font-family: var(--font); font-size: 0.875rem; -webkit-font-smoothing: antialiased; }
+  #view { position: absolute; left: 0; top: 0; right: 0; bottom: var(--bar-h); overflow: hidden;
+          cursor: grab; touch-action: none; user-select: none; }
+  #view.dragging { cursor: grabbing; }
+  #img { position: absolute; left: 0; top: 0; max-width: none; display: block; -webkit-user-drag: none; }
+  #msg { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; padding: 1rem;
+         color: #fff; text-align: center; }
+  #bar { position: absolute; left: 0; right: 0; bottom: 0; height: var(--bar-h); background: var(--bg-secondary);
+         border-top: 1px solid var(--border-strong); display: flex; align-items: center; gap: 0.6rem; padding: 0 0.6rem; }
+  #zoom { font-family: var(--mono); color: var(--accent-text); min-width: 3.2rem; }
+  #hint { color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .spacer { flex: 1; }
+  .btn { background: var(--btn-bg); color: var(--text-primary); border: 1px solid var(--border-strong);
+         border-radius: var(--radius); padding: 0.3rem 0.9rem; font: inherit; cursor: pointer; }
+  .btn:hover { background: var(--btn-hover); }
+</style>
+</head>
+<body>
+<div id="view"><img id="img" alt="Rotation Reference" draggable="false"><div id="msg"></div></div>
+<div id="bar">
+  <span id="zoom"></span>
+  <span id="hint"></span>
+  <span class="spacer"></span>
+  <button class="btn" id="btnFit" onclick="fit_view()">Fit</button>
+  <button class="btn" id="btnClose" onclick="window.close()">Close</button>
+</div>
+<script>
+'use strict';
+const IMAGE_URL = 'rotation_guide.png';  // next to this file
+const ZOOM_MAX = 2.0;                    // 200% of the image (zoom out: down to fit the window)
+const WHEEL_RATE = 0.0015;               // zoom per pixel of wheel (pinch: PINCH_RATE)
+const PINCH_RATE = 0.01;
+
+// Description in the language of the console (same key as meridian_console_lite.html)
+const HINT = { en: 'wheel: zoom · drag: move · double-click: fit', ja: 'ホイール: 拡大縮小　ドラッグ: 移動　ダブルクリック: ぴったり' };
+function lang() {
+  try { const s = localStorage.getItem('meridian_lang'); if (s === 'en' || s === 'ja') return s; } catch (e) { /* storage blocked */ }
+  return /^ja\b/i.test(navigator.language || '') ? 'ja' : 'en';
+}
+function show_hint() {
+  document.getElementById('hint').textContent = HINT[lang()];
+  document.documentElement.lang = lang();
+}
+window.addEventListener('storage', a_e => { if (a_e.key === 'meridian_lang') show_hint(); });
+show_hint();
+
+const view = document.getElementById('view');
+const img = document.getElementById('img');
+// st.scale: screen px per image px, st.x / st.y: top-left of the image in the view
+const st = { w: 0, h: 0, scale: 1, x: 0, y: 0, fitted: true, drag: null };
+
+function fit_scale() {
+  return Math.min(view.clientWidth / st.w, view.clientHeight / st.h);
+}
+
+// Keeps the zoom in range and the image in view (centered when smaller than the view), then draws
+function apply_view() {
+  if (!st.w) return;
+  const fit_tmp = fit_scale();
+  st.scale = Math.min(Math.max(st.scale, fit_tmp), Math.max(ZOOM_MAX, fit_tmp));
+  const dw = st.w * st.scale, dh = st.h * st.scale;
+  const vw = view.clientWidth, vh = view.clientHeight;
+  st.x = dw <= vw ? (vw - dw) / 2 : Math.min(0, Math.max(vw - dw, st.x));
+  st.y = dh <= vh ? (vh - dh) / 2 : Math.min(0, Math.max(vh - dh, st.y));
+  st.fitted = st.scale <= fit_tmp * 1.001;
+  // width / height (not a CSS transform): the browser shrinks the picture smoothly
+  img.style.width = dw + 'px';
+  img.style.height = dh + 'px';
+  img.style.left = st.x + 'px';
+  img.style.top = st.y + 'px';
+  document.getElementById('zoom').textContent = Math.round(st.scale * 100) + '%';
+}
+
+function fit_view() {
+  st.scale = fit_scale();
+  apply_view();
+}
+
+// Zoom by a_factor keeping the image point under (a_px, a_py) in place
+function zoom_at(a_factor, a_px, a_py) {
+  if (!st.w) return;
+  const fit_tmp = fit_scale();
+  const next_tmp = Math.min(Math.max(st.scale * a_factor, fit_tmp), Math.max(ZOOM_MAX, fit_tmp));
+  const k_tmp = next_tmp / st.scale;
+  st.scale = next_tmp;
+  st.x = a_px - (a_px - st.x) * k_tmp;
+  st.y = a_py - (a_py - st.y) * k_tmp;
+  apply_view();
+}
+
+// Wheel and two-finger scroll zoom; a trackpad pinch comes as a wheel with ctrlKey (Chrome / Edge)
+view.addEventListener('wheel', a_e => {
+  a_e.preventDefault();
+  const unit_tmp = a_e.deltaMode === 1 ? 16 : a_e.deltaMode === 2 ? view.clientHeight : 1;
+  const rate_tmp = a_e.ctrlKey ? PINCH_RATE : WHEEL_RATE;
+  const r_tmp = view.getBoundingClientRect();
+  zoom_at(Math.exp(-a_e.deltaY * unit_tmp * rate_tmp), a_e.clientX - r_tmp.left, a_e.clientY - r_tmp.top);
+}, { passive: false });
+
+view.addEventListener('pointerdown', a_e => {
+  if (a_e.button !== 0) return;
+  st.drag = { id: a_e.pointerId, x: a_e.clientX, y: a_e.clientY, ox: st.x, oy: st.y };
+  view.setPointerCapture(a_e.pointerId);
+  view.classList.add('dragging');
+});
+view.addEventListener('pointermove', a_e => {
+  if (!st.drag || a_e.pointerId !== st.drag.id) return;
+  st.x = st.drag.ox + a_e.clientX - st.drag.x;
+  st.y = st.drag.oy + a_e.clientY - st.drag.y;
+  apply_view();
+});
+const end_drag = a_e => {
+  if (!st.drag || a_e.pointerId !== st.drag.id) return;
+  st.drag = null;
+  view.classList.remove('dragging');
+};
+view.addEventListener('pointerup', end_drag);
+view.addEventListener('pointercancel', end_drag);
+view.addEventListener('dblclick', fit_view);
+
+// Window resized: stays fitted when it was fitted, otherwise keeps the zoom
+window.addEventListener('resize', () => { if (st.fitted) fit_view(); else apply_view(); });
+
+img.onload = () => {
+  st.w = img.naturalWidth;
+  st.h = img.naturalHeight;
+  fit_view();
+};
+img.onerror = () => {
+  const msg_tmp = document.getElementById('msg');
+  msg_tmp.textContent = 'Image not found: ' + new URL(IMAGE_URL, location.href).href;
+  msg_tmp.style.display = 'flex';
+  img.style.display = 'none';
+};
+img.src = IMAGE_URL;
+
+// Closes when the console page is gone (the console also closes it when it is closed)
+setInterval(() => { if (window.opener && window.opener.closed) window.close(); }, 1000);
+</script>
+</body>
+</html>
