@@ -73,7 +73,7 @@ Meridian_LITE folder
 ## 2. Start the setup script
 
 The script installs the related tools in one go, including PlatformIO (the tool used to build the ESP32 program and write it) and the tools and libraries for the ESP32.  
-The setup dialogs are in Japanese. The steps below show the Japanese labels with their English meanings.
+You can choose English or Japanese for the setup dialogs.
 
 
 ### ▪️ Windows
@@ -126,12 +126,13 @@ If you added yourself to the "dialout group", log out once and log in again. Thi
   
 ## 3. What to do during setup (Mac, Windows and Ubuntu)
 
-1. A list of tasks (checklist) appears. Leave the tasks that are checked from the start as they are, and run it. Tasks marked ［済］ (done) are already finished.
-2. Also check "**最後に VS Code でプロジェクトを開く**" (Open the project in VS Code at the end) at the bottom of the list.
-3. If a confirmation dialog appears along the way, press "実行する" (Run).  
+1. First, select the language (日本語 / English).
+2. A list of tasks (checklist) appears. Leave the tasks that are checked from the start as they are, and run it. Tasks marked "Done" are already finished.
+3. Also check "**Open the project in VS Code at the end**" at the bottom of the list.
+4. If a confirmation dialog appears along the way, press "Run".  
 Tasks that need administrator rights, such as the firewall, ask for a password or show the Windows confirmation screen.
-4. Downloading the "ESP32 のツールとライブラリ" (ESP32 tools and libraries) takes from a few minutes to more than ten minutes. Wait while the progress bar is moving.
-5. A list of results appears at the end. If everything is "✔", setup is complete.  
+5. Downloading the ESP32 tools and libraries takes from a few minutes to more than ten minutes. Wait while the progress bar is moving.
+6. A list of results appears at the end. If everything is "✔", setup is complete.  
 If there is a "✗", check the log in the same folder (`setup_windows.log` / `setup_mac.log` / `setup_ubuntu.log`) and run the script again. It is safe to run it any number of times.
 
 <ul>
@@ -140,15 +141,15 @@ If there is a "✗", check the log in the same folder (`setup_windows.log` / `se
 <ul>
 
 To share data between applications, Meridian uses Valkey (Garnet on Windows), which keeps a database in the PC's memory.  
-You can start it with "Valkey を起動する" (Start Valkey) in the checklist.  
-On Windows, select "Garnet を起動する" (Start Garnet) instead of Valkey. This item is not checked at first.  
+You can start it with "Start Valkey" in the checklist.  
+On Windows, select "Start Garnet" instead of Valkey. This item is not checked at first.  
 
 If Valkey is not installed, you need to install it first.
 
 - **Mac**: Homebrew (`brew install valkey`)
 - **Ubuntu 24.04 or later**: apt (`sudo apt install valkey-server valkey-tools`)
 - **Windows**: winget (`winget install Microsoft.Garnet.DN8`)  
-Windows uses [Garnet](https://github.com/microsoft/garnet), which is equivalent to Valkey. Selecting "Garnet を入れて起動する（winget）" (Install and start Garnet) in the checklist both installs and starts it.
+Windows uses [Garnet](https://github.com/microsoft/garnet), which is equivalent to Valkey. Selecting "Install and start Garnet (winget)" in the checklist both installs and starts it.
 
 All of them use port 6379.
 Valkey / Garnet stops when the PC restarts. In that case, you can start it again from the Console described later.
