@@ -42,7 +42,7 @@
       --radius-card: 12px;
       --radius: 8px;
       --shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 4px 16px rgba(0, 0, 0, 0.2);
-      /* Fonts: same as Meridian_console_lite.html, no web font (Ubuntu only where it is installed, else the OS font) */
+      /* Fonts: same as meridian_console_lite.html, no web font (Ubuntu only where it is installed, else the OS font) */
       --font: 'Ubuntu', 'Segoe UI', system-ui, sans-serif;
       --font-mono: 'Ubuntu Mono', 'Consolas', monospace;
     }
@@ -1265,16 +1265,30 @@
     .fx-globe {
       position: absolute;
       inset: 0;
-      animation: fx-out 0.7s ease-in 1s both;
+      animation: fx-out 0.7s ease-in calc(var(--intro) + 1s) both;
     }
 
-    /* the meridians (ellipses of a border) open out from the center line, like a globe turning */
-    .fx-globe div {
+    /* panel lines are drawn from the center outward, then the whole layer fades */
+    .fx-globe svg {
       position: absolute;
-      border: 1px solid var(--accent);
-      border-radius: 50%;
-      opacity: 0.45;
-      animation: fx-open 0.8s cubic-bezier(0.16, 1, 0.3, 1) calc(0.12s + var(--k) * 0.05s) both;
+      inset: 0;
+      overflow: visible;
+    }
+
+    .fx-globe path {
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 1;
+      stroke-linejoin: miter;
+      opacity: 0.5;
+      stroke-dasharray: 1;
+      animation: fx-draw 0.6s cubic-bezier(0.3, 0, 0.1, 1) calc(var(--intro) + 0.1s + var(--k) * 0.04s) both;
+    }
+
+    @keyframes fx-draw {
+      from {
+        stroke-dashoffset: 1;
+      }
     }
 
     .fx-beam {
@@ -1287,7 +1301,7 @@
       background: linear-gradient(90deg, transparent, var(--logo-color) 15%, #fff 50%, var(--logo-color) 85%, transparent);
       box-shadow: 0 0 14px 2px rgba(var(--accent-rgb), 0.55);
       transform-origin: var(--fx-cx, 50%) 50%;
-      animation: fx-beam 1.35s cubic-bezier(0.16, 1, 0.3, 1) 0.05s both;
+      animation: fx-beam 1.35s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--intro) + 0.05s) both;
     }
 
     .fx-core {
@@ -1300,7 +1314,7 @@
       border-radius: 50%;
       background: #fff;
       box-shadow: 0 0 18px 6px rgba(var(--accent-rgb), 0.8);
-      animation: fx-core 0.5s ease-out both;
+      animation: fx-core 0.5s ease-out var(--intro) both;
     }
 
     .fx-ring {
@@ -1310,10 +1324,9 @@
       width: 34vmin;
       height: 34vmin;
       margin: -17vmin 0 0 -17vmin;
-      border-radius: 50%;
-      border: 1.5px solid var(--logo-color);
-      box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.5), inset 0 0 12px rgba(var(--accent-rgb), 0.4);
-      animation: fx-ring 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) 0.93s both;
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpolygon points='30,1 70,1 99,30 99,70 70,99 30,99 1,70 1,30' fill='none' stroke='%23a1bbcb' stroke-width='1.5' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+      filter: drop-shadow(0 0 5px rgba(var(--accent-rgb), 0.7));
+      animation: fx-ring 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--intro) + 0.93s) both;
     }
 
     .fx-ring.fx-r {
@@ -1324,8 +1337,8 @@
       width: 60vmin;
       height: 60vmin;
       margin: -30vmin 0 0 -30vmin;
-      border-width: 1px;
-      animation-delay: 1.01s;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpolygon points='30,1 70,1 99,30 99,70 70,99 30,99 1,70 1,30' fill='none' stroke='%23a1bbcb' stroke-width='1' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+      animation-delay: calc(var(--intro) + 1.01s);
       animation-duration: 1s;
     }
 
@@ -1342,12 +1355,12 @@
     }
 
     .ml-reveal {
-      animation: ml-reveal 0.6s cubic-bezier(0.65, 0, 0.35, 1) 0.15s both;
+      animation: ml-reveal 0.6s cubic-bezier(0.65, 0, 0.35, 1) calc(var(--intro) + 0.15s) both;
     }
 
     /* the arcs fly in from the page edges, big, and land on the line; two echoes trail them */
     .ml-arc {
-      animation: ml-arc 0.5s cubic-bezier(0.22, 1.15, 0.36, 1) 0.45s both;
+      animation: ml-arc 0.5s cubic-bezier(0.22, 1.15, 0.36, 1) calc(var(--intro) + 0.45s) both;
     }
 
     .ml-l {
@@ -1360,18 +1373,18 @@
 
     .ml-echo1 {
       animation-name: ml-echo;
-      animation-delay: 0.5s;
+      animation-delay: calc(var(--intro) + 0.5s);
     }
 
     .ml-echo2 {
       animation-name: ml-echo;
-      animation-delay: 0.55s;
+      animation-delay: calc(var(--intro) + 0.55s);
       --echo: 0.2;
     }
 
     .ml-up,
     .ml-down {
-      animation: ml-letter 0.5s cubic-bezier(0.22, 1, 0.36, 1) calc(1.05s + var(--i) * 0.07s) both;
+      animation: ml-letter 0.5s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--intro) + 1.05s + var(--i) * 0.07s) both;
     }
 
     .ml-up {
@@ -1400,7 +1413,7 @@
       color: var(--text-muted);
       font-size: 0.9rem;
       letter-spacing: 0.04em;
-      animation: ml-fade 0.8s ease 2.1s both;
+      animation: ml-fade 0.8s ease calc(var(--intro) + 2.1s) both;
     }
 
     @keyframes ml-reveal {
@@ -1519,6 +1532,217 @@
       .splash-fx,
       .ml-echo1,
       .ml-echo2 {
+        display: none;
+      }
+    }
+
+
+    /* ---- Launch sequence before the logo: closed armor shutters, the seam glows, the shutters
+       blast open and catapult streaks rush out along the logo line; corner brackets lock onto the logo ---- */
+    body.not-loaded .splash {
+      --intro: 0.45s;
+      --hud: #7dd8fc;
+      --amber: #f5b400;
+    }
+
+    .fx-intro {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      font-family: var(--font-mono);
+    }
+
+    .fx-shutter {
+      position: absolute;
+      inset: -4% -2%;
+      background:
+        repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 96px),
+        repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.03) 0 1px, transparent 1px 72px),
+        linear-gradient(160deg, #1b2a3c, #0b1522 70%);
+      box-shadow: inset 0 0 80px rgba(0, 0, 0, 0.6);
+    }
+
+    /* interlocking seam: a tooth of the left shutter goes into the right one at the logo line */
+    .fx-sh-l {
+      clip-path: polygon(0 0, 50% 0, 50% calc(var(--fx-cy, 50%) - 7vh), calc(50% + 4vh) var(--fx-cy, 50%), 50% calc(var(--fx-cy, 50%) + 7vh), 50% 100%, 0 100%);
+      animation: fx-jolt 0.06s linear 0.12s 2 alternate, fx-open-l 0.3s cubic-bezier(0.7, 0, 0.84, 0) 0.24s both;
+    }
+
+    .fx-sh-r {
+      clip-path: polygon(50% 0, 100% 0, 100% 100%, 50% 100%, 50% calc(var(--fx-cy, 50%) + 7vh), calc(50% + 4vh) var(--fx-cy, 50%), 50% calc(var(--fx-cy, 50%) - 7vh));
+      animation: fx-jolt 0.06s linear 0.12s 2 alternate-reverse, fx-open-r 0.3s cubic-bezier(0.7, 0, 0.84, 0) 0.24s both;
+    }
+
+    /* the seam glows just before the shutters open */
+    .fx-seam {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 2px;
+      margin-left: -1px;
+      background: #fff;
+      box-shadow: 0 0 16px 4px rgba(var(--accent-rgb), 0.9);
+      opacity: 0;
+      animation: fx-seam 0.32s ease-out 0.06s both;
+    }
+
+    /* catapult: streaks rush out from the center along the logo line */
+    .fx-streak {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: calc(var(--fx-cy, 50%) + var(--dy));
+      height: 2px;
+      box-shadow: 0 0 8px rgba(var(--accent-rgb), 0.8);
+      background: linear-gradient(90deg, transparent, rgba(var(--accent-rgb), 0.9) 30%, #fff 50%, rgba(var(--accent-rgb), 0.9) 70%, transparent);
+      transform-origin: var(--fx-cx, 50%) 50%;
+      opacity: 0;
+      animation: fx-streak 0.55s cubic-bezier(0.1, 0.9, 0.2, 1) calc(0.28s + var(--d)) both;
+    }
+
+    /* the brackets lock onto the logo and stay faintly */
+    .fx-lock {
+      position: absolute;
+      left: var(--fx-cx, 50%);
+      top: var(--fx-cy, 50%);
+      width: calc(min(600px, 82vw) + 48px);
+      height: calc(min(600px, 82vw) * 55 / 166 + 28px);
+      transform: translate(-50%, -50%);
+      animation: fx-lock 0.35s cubic-bezier(0.2, 1.3, 0.4, 1) calc(var(--intro) + 1.45s) both;
+    }
+
+    .fx-lock i {
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      border: 0 solid var(--hud);
+    }
+
+    .fx-lock i:nth-child(1) { left: 0; top: 0; border-width: 2px 0 0 2px; }
+    .fx-lock i:nth-child(2) { right: 0; top: 0; border-width: 2px 2px 0 0; }
+    .fx-lock i:nth-child(3) { left: 0; bottom: 0; border-width: 0 0 2px 2px; }
+    .fx-lock i:nth-child(4) { right: 0; bottom: 0; border-width: 0 2px 2px 0; }
+
+    .fx-lock b {
+      position: absolute;
+      right: 0;
+      top: -20px;
+      font-weight: 400;
+      font-size: 11px;
+      letter-spacing: 0.25em;
+      color: var(--hud);
+      animation: fx-blink 2.4s ease-in-out calc(var(--intro) + 1.8s) infinite;
+    }
+
+    /* a click or a key skips the launch sequence */
+    .splash.fx-skip {
+      --intro: 0s;
+    }
+
+    .splash.fx-skip .fx-intro {
+      display: none;
+    }
+
+    @keyframes fx-jolt {
+      to { translate: 3px 2px; }
+    }
+
+    @keyframes fx-open-l {
+      to { transform: translateX(-62%); }
+    }
+
+    @keyframes fx-open-r {
+      to { transform: translateX(62%); }
+    }
+
+    @keyframes fx-seam {
+      30% { opacity: 1; }
+      70% { opacity: 1; transform: scaleX(3); }
+      100% { opacity: 0; transform: scaleX(1); }
+    }
+
+    /* white flash as the shutters blast open */
+    .fx-flash {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse at var(--fx-cx, 50%) var(--fx-cy, 50%), rgba(255, 255, 255, 0.85), rgba(var(--accent-rgb), 0.25) 45%, transparent 75%);
+      opacity: 0;
+      animation: fx-flash 0.35s ease-out 0.26s both;
+    }
+
+    @keyframes fx-flash {
+      10% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    @keyframes fx-streak {
+      0% { opacity: 0; transform: scaleX(0); }
+      15% { opacity: 1; }
+      100% { opacity: 0; transform: scaleX(1.2); }
+    }
+
+    @keyframes fx-lock {
+      from { opacity: 0; transform: translate(-50%, -50%) scale(1.35); }
+      60% { opacity: 1; }
+      to { opacity: 0.45; transform: translate(-50%, -50%) scale(1); }
+    }
+
+    @keyframes fx-blink {
+      50% { opacity: 0.2; }
+    }
+
+    /* placed under the Load Config button by splash_layout() (--gx: center, --gy: bottom of the button) */
+    .fx-guide {
+      display: none;
+    }
+
+    body.not-loaded .fx-guide {
+      display: block;
+      position: fixed;
+      left: var(--gx, 60px);
+      top: var(--gy, 100px);
+      width: 16px;
+      margin-left: -8px;
+      pointer-events: none;
+      z-index: 5;
+      animation: ml-fade 0.4s ease calc(var(--intro) + 1.6s) both;
+    }
+
+    /* a chevron: the top and left borders of a square turned 45 degrees (points up) */
+    .fx-guide i {
+      display: block;
+      width: 12px;
+      height: 12px;
+      margin: 3px auto -3px;
+      border: solid var(--accent);
+      border-width: 2px 0 0 2px;
+      transform: rotate(45deg);
+      opacity: 0.15;
+      animation: fx-chev 1.5s ease-out calc(var(--intro) + 1.7s + var(--k) * 0.16s) infinite;
+    }
+
+    @keyframes fx-chev {
+      0% { opacity: 0.15; }
+      12% { opacity: 1; filter: drop-shadow(0 0 4px rgba(var(--accent-rgb), 0.9)); }
+      45%, 100% { opacity: 0.15; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .fx-guide i {
+        animation: none;
+        opacity: 0.6;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      body.not-loaded .splash {
+        --intro: 0s;
+      }
+
+      .fx-intro,
+      .fx-lock {
         display: none;
       }
     }
@@ -1662,7 +1886,7 @@
         <button class="btn btn-primary" id="saveConfigBtn" onclick="save_cfg(event)"
           title="Saves to the loaded config.h. Shift+click: choose where to save">Save Config</button>
         <button class="btn" id="openConsoleBtn" onclick="open_console()"
-          title="Open Meridian_console_lite.html in its own tab (with the IP read by ESP32 IP (Serial))">Open
+          title="Open meridian_console_lite.html in its own tab (with the IP read by ESP32 IP (Serial))">Open
           Console</button>
       </div>
     </div>
@@ -1680,6 +1904,16 @@
       <div class="fx-ring fx-r"></div>
       <div class="fx-ring fx-l fx-wide"></div>
       <div class="fx-ring fx-r fx-wide"></div>
+      <div class="fx-lock"><i></i><i></i><i></i><i></i><b>STAND BY</b></div>
+<div class="fx-streak" style="--dy:-46px;--d:0.06s"></div><div class="fx-streak" style="--dy:-30px;--d:0.02s"></div><div class="fx-streak" style="--dy:-14px;--d:0.0s"></div><div class="fx-streak" style="--dy:14px;--d:0.01s"></div><div class="fx-streak" style="--dy:30px;--d:0.04s"></div><div class="fx-streak" style="--dy:46px;--d:0.08s"></div><div class="fx-streak" style="--dy:-62px;--d:0.1s"></div><div class="fx-streak" style="--dy:62px;--d:0.11s"></div>
+    </div>
+    <div class="fx-guide" aria-hidden="true"><i style="--k:2"></i><i style="--k:1"></i><i style="--k:0"></i></div>
+    <div class="fx-intro" aria-hidden="true">
+        <div class="fx-shutter fx-sh-l">
+        </div>
+        <div class="fx-shutter fx-sh-r"></div>
+        <div class="fx-seam"></div>
+        <div class="fx-flash"></div>
     </div>
 <svg class="splash-logo" viewBox="22 121 166 55" aria-hidden="true">
 <defs>
@@ -2329,7 +2563,7 @@
       "Hide password": "パスワードを隠す",
       "Show password": "パスワードを表示",
       "Saves to the loaded config.h. Shift+click: choose where to save": "読み込んだ config.h に保存する。Shift+クリック: 保存先を選ぶ",
-      "Open Meridian_console_lite.html in its own tab (with the IP read by ESP32 IP (Serial))": "Meridian_console_lite.html を別タブで開く（ESP32 IP (Serial) で読んだ IP を使う）",
+      "Open meridian_console_lite.html in its own tab (with the IP read by ESP32 IP (Serial))": "meridian_console_lite.html を別タブで開く（ESP32 IP (Serial) で読んだ IP を使う）",
       "Copy the IP to the clipboard": "IP をクリップボードにコピー",
       "Click to copy": "クリックでコピー",
       "Copies all keys.h values of the chosen keys preset onto the screen. Nothing is saved until Save Keys.": "選んだ keys プリセットの keys.h の値をすべて画面にコピーする。Save Keys を押すまで保存しない。",
@@ -3106,7 +3340,8 @@
     // Route of the packet in the logo (user units): the line, and the fork at each end (the arc, a quarter of a circle,
     // and the line meet at the junction). The right side is the mirror image around x = SPLASH_GEO.mid
     const SPLASH_GEO = { mid: 105, y: 148.5, tip: 31.1, junction: 56.87, arc_cx: 36.83, arc_r: 20 };
-    const SPLASH_START_MS = 2300;   // after the logo is complete
+    const SPLASH_INTRO_MS = 450;    // the launch sequence before the logo (--intro of .splash)
+    const SPLASH_START_MS = 2300 + SPLASH_INTRO_MS;   // after the logo is complete
     const SPLASH_TRAVEL_MS = 2000;  // one way, from outside the tips to outside the other tips
     const SPLASH_PAUSE_MS = 1400;   // before it comes back
     const SPLASH_ARC_LEN = Math.PI / 2 * SPLASH_GEO.arc_r;
@@ -3161,6 +3396,20 @@
       return lights_tmp[lights_tmp.length > 1 ? 1 : 0].x;
     }
 
+    // Panel lines of the intro, one quarter (x: right of the center, y: above it, in half widths / heights of the
+    // page). Straight lines only, like the mold lines of a plastic robot model: chamfered plates, steps, slits
+    const SPLASH_PANEL_LINES = [
+      [[0.12, -0.6], [0.56, -0.6], [0.66, -0.47], [0.66, -0.2], [0.74, -0.12], [1.05, -0.12]],
+      [[0.2, -0.49], [0.5, -0.49], [0.56, -0.41], [0.56, -0.29]],
+      [[0.3, -0.86], [0.8, -0.86], [0.92, -0.72], [0.92, -0.4], [1.05, -0.4]],
+      [[0.71, -0.36], [0.86, -0.36]],
+      [[0.73, -0.3], [0.86, -0.3]],
+      [[0.75, -0.24], [0.86, -0.24]],
+      [[0.4, -0.75], [0.48, -0.75], [0.48, -0.7], [0.4, -0.7], [0.4, -0.75]],
+      [[0.0, -0.72], [0.2, -0.72], [0.25, -0.66], [0.25, -0.6]],
+      [[0.8, -0.12], [0.8, 0]],
+    ];
+
     // Places the intro effects on the logo: the center and junctions of its line in the page, the distance the
     // arcs fly from the page edges, and the meridians of a globe around the logo center
     function splash_layout() {
@@ -3178,16 +3427,27 @@
       splash_tmp.style.setProperty('--fx-cy', `${cy_tmp}px`);
       splash_tmp.style.setProperty('--fx-jl', `${at_tmp(SPLASH_GEO.junction).x - box_tmp.left}px`);
       splash_tmp.style.setProperty('--fx-jr', `${at_tmp(2 * SPLASH_GEO.mid - SPLASH_GEO.junction).x - box_tmp.left}px`);
+      // the guide under Load Config
+      const btn_tmp = document.getElementById('loadConfigBtn')?.getBoundingClientRect();
+      if (btn_tmp) {
+        splash_tmp.parentElement.style.setProperty('--gx', `${btn_tmp.left + btn_tmp.width / 2}px`);
+        splash_tmp.parentElement.style.setProperty('--gy', `${btn_tmp.bottom + 14}px`);
+      }
       // from its place to beyond the page edge (CSS px in the logo are its user units)
       logo_tmp.style.setProperty('--ml-fly', `${(box_tmp.width / 2) / ctm_tmp.a + 20}px`);
-      // meridians every 15 degrees of a globe a bit larger than the page
+      // panel lines of an armor plate around the logo, mirrored to the four quarters
       const globe_tmp = splash_tmp.querySelector('.fx-globe');
-      const r_tmp = Math.max(box_tmp.width * 0.48, box_tmp.height * 0.75);
-      globe_tmp.innerHTML = [15, 30, 45, 60, 75, 90].map((a_deg, k) => {
-        const rx_tmp = r_tmp * Math.sin(a_deg * Math.PI / 180);
-        return `<div style="--k:${k};left:${(cx_tmp - rx_tmp).toFixed(1)}px;top:${(cy_tmp - r_tmp).toFixed(1)}px;` +
-          `width:${(2 * rx_tmp).toFixed(1)}px;height:${(2 * r_tmp).toFixed(1)}px"></div>`;
-      }).join('');
+      const hw_tmp = box_tmp.width / 2;
+      const hh_tmp = Math.max(cy_tmp, box_tmp.height - cy_tmp);
+      const paths_tmp = [];
+      [[1, 1], [-1, 1], [1, -1], [-1, -1]].forEach(([a_sx, a_sy]) => {
+        SPLASH_PANEL_LINES.forEach((a_pts, k) => {
+          const d_tmp = a_pts.map(([a_x, a_y], j) =>
+            `${j ? 'L' : 'M'}${(cx_tmp + a_sx * a_x * hw_tmp).toFixed(1)} ${(cy_tmp + a_sy * a_y * hh_tmp).toFixed(1)}`).join('');
+          paths_tmp.push(`<path pathLength="1" style="--k:${k}" d="${d_tmp}"/>`);
+        });
+      });
+      globe_tmp.innerHTML = `<svg width="${box_tmp.width}" height="${box_tmp.height}">${paths_tmp.join('')}</svg>`;
     }
 
     // Runs the packet: left to right, a pause, right to left (the UDP send and receive of Meridian), and so on.
@@ -3246,7 +3506,18 @@
       requestAnimationFrame(step_tmp);
     }
 
+    // A click or a key during the launch sequence skips it (the logo is then drawn at once)
+    function splash_skip_intro() {
+      const splash_tmp = document.querySelector('.splash');
+      const skip_tmp = () => {
+        ['pointerdown', 'keydown'].forEach(a_type => document.removeEventListener(a_type, skip_tmp, true));
+        if (performance.now() < SPLASH_INTRO_MS + 1500) splash_tmp?.classList.add('fx-skip');
+      };
+      ['pointerdown', 'keydown'].forEach(a_type => document.addEventListener(a_type, skip_tmp, true));
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
+      splash_skip_intro();
       splash_layout();
       window.addEventListener('resize', splash_layout);
       splash_watch();
@@ -5225,7 +5496,7 @@
           if (def_tmp.fixed) {
             cfg_values[name_tmp] = def_tmp.default;
           } else if (def_tmp.type === 'number' || def_tmp.type === 'baud') {
-            // Number() keeps 0, decimals (15.5) and hex (0xFF); other forms fall back as before
+            // Number() keeps 0, decimals (15.5) and hex (0xFF); other forms fall back to parseInt / parseFloat / the default
             const n = Number(val_tmp);
             cfg_values[name_tmp] = !isNaN(n) && val_tmp !== '' ? n : (parseInt(val_tmp) || parseFloat(val_tmp) || def_tmp.default);
           } else if (def_tmp.type === 'bool') {
@@ -5905,7 +6176,7 @@
       try {
         on_disk_tmp = await (await a_handle.getFile()).text();
       } catch (e) {
-        return; // missing file: written (or the save dialog is used) as before
+        return; // missing file: nothing to compare, the save goes on
       }
       if (on_disk_tmp === a_guard.expected) return;
       if (confirm(tr('{0} was changed on disk after it was loaded here (by another program or editor tab).\n\n' +
@@ -6107,10 +6378,8 @@
       }
     }
 
-    // Copy the screen values into the selected preset (in memory).
-    // Save Config then writes every preset to config.h and the browser.
     // Screen values as a preset. Settings of the servo port that the loaded config.h does not have are left out
-    // (or keep the value of prev, the preset being overwritten), so they never come from defaults
+    // (or keep the value of a_prv, the preset being overwritten), so they never come from defaults
     function preset_snapshot(a_prv = null) {
       const values_tmp = { ...cfg_values };
       UNEDITED_SETTINGS.forEach(a_key => delete values_tmp[a_key]);
@@ -6126,6 +6395,8 @@
       return { configValues: values_tmp, servoArrays: arrays_tmp, collapsed: collapsed_section_titles() };
     }
 
+    // Copy the screen values into the selected preset (in memory).
+    // Save Config then writes every preset to config.h and the browser.
     function store_current_preset() {
       if (!current_preset || !presets[current_preset]) return;
       presets[current_preset] = preset_snapshot(presets[current_preset]);
@@ -6368,8 +6639,8 @@
       await toggle_monitor();
     }
 
-    // The board prints hundreds of chunks per second; rewriting the whole log for each one blocked the tab
-    // (no reload either), so the text is collected here and written to the page at most every LOG_FLUSH_MS
+    // The board prints hundreds of chunks per second: the text is collected here and written to the page
+    // at most every LOG_FLUSH_MS (rewriting the whole log for each chunk blocks the tab)
     const LOG_FLUSH_MS = 100;
     let log_pending = '';
     let log_flush_timer = null;
@@ -6898,12 +7169,12 @@
       };
       const ip = document.getElementById('boardIp').textContent;
       if (!/^\d+\.\d+\.\d+\.\d+$/.test(ip)) {
-        open_sibling_page('Meridian_console_lite.html', 'meridian_console', ports_tmp);
+        open_sibling_page('meridian_console_lite.html', 'meridian_console', ports_tmp);
         return;
       }
       const params_tmp = { board_ip: ip, ...ports_tmp };
       if (board_ip_mode !== undefined && board_ip_mode !== null) params_tmp.net_mode = String(board_ip_mode);
-      open_sibling_page('Meridian_console_lite.html', 'meridian_console', params_tmp, { type: 'meridian_board_ip', ...params_tmp });
+      open_sibling_page('meridian_console_lite.html', 'meridian_console', params_tmp, { type: 'meridian_board_ip', ...params_tmp });
     }
     window.name = 'meridian_editor';  // lets the console find this tab
 
@@ -6915,7 +7186,7 @@
         // Only for the config.h the helper wrote: the console of the same project, and the open file changed on disk
         if (a_data.project && a_data.project !== BUILD_PROJECT) return;
         // Opened with a file handle: the file on disk must have changed. Opened with the file input (no handle):
-        // the file cannot be read again, so the same project is enough (as before)
+        // the file cannot be read again, so the same project is enough
         const disk_text_tmp = loaded_file_handle
           ? await loaded_file_handle.getFile().then(a_file => a_file.text()).catch(() => null) : null;
         if (loaded_file_handle && (!disk_text_tmp || disk_text_tmp === cfg_disk_text)) {

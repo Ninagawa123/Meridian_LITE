@@ -13,11 +13,13 @@
     (relative to this file). It is started by the PlatformIO task "Open Console", or through the
     meridian-helper:// link (register once: python Meridian_LITE_for_ESP32/tools/editor_helper.py --register)
   - The frame processing follows meridian_loop() of the Python version; the section numbers ([1-1] ...) match it
-  - Not ported: Mini Terminal (Flow / Step), Python flag, ROS1, Valkey
+  - Valkey (Windows: Garnet), as Meridian_console.py: "-> Valkey" / "<- Valkey" of Command and the gear (server, keys).
+    The helper relays it too (WebSocket ws://127.0.0.1:22230/valkey <-> TCP 127.0.0.1:6379) and starts / stops the server
+  - Not ported: Mini Terminal (Flow / Step), Python flag, ROS1
 -->
 <style>
-  /* Same look as meridian_config_editor.html (Ubuntu / Yaru with a blue palette) */
-  /* White cards on a dark navy window; same tokens, sizes and fonts as meridian_config_editor.html */
+  /* Same look as meridian_config_editor.html (Ubuntu / Yaru with a blue palette): white cards on a dark navy
+     window, same tokens, sizes and fonts */
   :root {
     color-scheme: light;
     --bg-primary: #1f4066;     /* window: deep fresh blue behind the white cards */
@@ -201,6 +203,28 @@
   .trim-bottom .spacer { flex: 1; }
   .locked { opacity: 0.3; pointer-events: none; }
 
+  /* Valkey / Garnet row of Command and its settings (the Valkey window of Meridian_console.py) */
+  /* Two columns: Power / Enable / Demo, and at the right edge of the card -> , <- , then the gear with the server state */
+  .cmd-cols { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 0.4rem 2.5rem; }
+  .vk-row { display: grid; grid-template-columns: auto; gap: 0.4rem; justify-content: start; }
+  .vk-gear-line { display: flex; align-items: center; gap: 0.6rem; }
+  .gear-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0;
+              border: none; border-radius: var(--radius); background: var(--btn-bg); color: var(--accent-text); cursor: pointer; }
+  .gear-btn:hover { background: var(--btn-hover); }
+  .gear-btn:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+  .vk-state { font-size: 0.8rem; color: var(--text-muted); display: inline-flex; align-items: center; gap: 0.35rem; }
+  .vk-state::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); }
+  .vk-state.on { color: var(--ok); }
+  .vk-state.on::before { background: var(--ok); }
+  .vk-box { width: min(460px, 100%); }
+  .vk-grid { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 0.5rem; align-items: center; }
+  .vk-grid select, .vk-grid input { width: 100%; min-width: 0; }
+  .vk-grid .wide { grid-column: 2 / 5; }
+  .vk-keys { display: flex; flex-wrap: wrap; gap: 0.3rem; max-height: 9rem; overflow: auto; }
+  .vk-keys .btn { font-family: var(--mono); }
+  #vkNote { min-height: 1.4em; word-break: break-word; }
+  #vkNote.err { color: var(--err); }
+
   .modal { position: fixed; inset: 0; background: rgba(16, 41, 61, 0.35); display: none; align-items: center;
            justify-content: center; z-index: 30; padding: 1rem; }
   .modal.open { display: flex; }
@@ -261,10 +285,18 @@
 
   <section class="panel" id="commandPanel">
     <h2>Command</h2>
+    <div class="cmd-cols">
     <div class="checks">
       <label class="check"><input type="checkbox" id="Power" onchange="set_servo_power(this.checked)">Power</label>
       <label class="check"><input type="checkbox" id="Enable" onchange="set_enable(this.checked)">Enable</label>
       <label class="check"><input type="checkbox" id="Action" onchange="set_demo_action(this.checked)">Demo</label>
+    </div>
+    <div class="vk-row">
+      <label class="check" title="Writes the data sent to the board into the key of Write to, every frame (the same server and keys as Meridian_console.py)"><input type="checkbox" id="VkPub" onchange="vk_set_pub(this.checked)">-&gt; <span class="vk-name">Valkey</span></label>
+      <label class="check" title="Reads the key of Read from every frame: its IMU, roll / pitch / yaw and joint angles are shown and sent to the board"><input type="checkbox" id="VkSub" onchange="vk_set_sub(this.checked)">&lt;- <span class="vk-name">Valkey</span></label>
+      <span class="vk-gear-line"><button type="button" class="gear-btn" onclick="vk_open_settings()" aria-label="Valkey settings" title="Server (Start / Reset / Shutdown) and keys, as the Valkey window of Meridian_console.py"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><g fill="currentColor"><rect x="10.4" y="1.6" width="3.2" height="5" rx="1"/><rect x="10.4" y="1.6" width="3.2" height="5" rx="1" transform="rotate(45 12 12)"/><rect x="10.4" y="1.6" width="3.2" height="5" rx="1" transform="rotate(90 12 12)"/><rect x="10.4" y="1.6" width="3.2" height="5" rx="1" transform="rotate(135 12 12)"/><rect x="10.4" y="1.6" width="3.2" height="5" rx="1" transform="rotate(180 12 12)"/><rect x="10.4" y="1.6" width="3.2" height="5" rx="1" transform="rotate(225 12 12)"/><rect x="10.4" y="1.6" width="3.2" height="5" rx="1" transform="rotate(270 12 12)"/><rect x="10.4" y="1.6" width="3.2" height="5" rx="1" transform="rotate(315 12 12)"/><circle cx="12" cy="12" r="7"/></g><circle cx="12" cy="12" r="2.8" fill="var(--bg-secondary)"/></svg></button>
+      <span class="vk-state" id="vkState">Server Off</span></span>
+    </div>
     </div>
     <div class="row"><span class="sub">Control Pad Monitor</span> <span>button <b id="pad_button">0</b></span></div>
     <div class="meters" id="padMeters"></div>
@@ -323,6 +355,8 @@
     <div><h2>Left Side Servo Values</h2><table class="trim-table" id="trimL"></table></div>
   </div>
   <div class="trim-bottom trim-lock">
+    <button class="btn" onclick="open_rotation_reference()"
+      title="Shows the plus direction of the joint rotations in another window (wheel: zoom, drag: move)">Rotation Reference</button>
     <span class="sub" id="trimNote"></span>
     <span class="spacer"></span>
     <label class="check">delta <input type="number" id="TrimStep" value="1.00" min="0" step="0.1" style="width: 5rem"></label>
@@ -348,6 +382,36 @@
   </div>
 </div>
 
+<div class="modal" id="vkModal">
+  <div class="modal-box vk-box" role="dialog" aria-labelledby="vkTitle">
+    <h3 id="vkTitle"><span class="vk-name">Valkey</span></h3>
+    <div class="row" style="margin-top: 0">
+      <button class="btn btn-sm" onclick="vk_server_op('start')" title="Starts the server on this PC (port 6379, memory only) and creates the keys of the list that do not exist yet">Start <span class="vk-name">Valkey</span></button>
+      <button class="btn btn-sm" onclick="vk_reset()" title="Deletes all keys of the server (FLUSHALL)">Reset</button>
+      <button class="btn btn-sm" onclick="vk_server_op('shutdown')" title="Stops the server">Shutdown</button>
+      <span class="vk-state" id="vkStateModal">Server Off</span>
+    </div>
+    <div class="vk-grid">
+      <label for="vkPubKey">Write to</label>
+      <select id="vkPubKey" class="wide" onchange="vk_choose_key('pub', this.value)" title="Key that -> gets the data sent to the board"></select>
+      <span></span>
+      <input type="text" id="vkKeyInput" placeholder="key name" maxlength="200" aria-label="New key name" onkeydown="if (event.key === 'Enter') vk_key_add()">
+      <button class="btn btn-sm" onclick="vk_key_add()" title="Adds the key name to the lists of Write to and Read from">Add</button>
+      <button class="btn btn-sm" onclick="vk_key_del()" title="Removes the key selected in Write to from the lists (the data in the server stays)">Del</button>
+      <label for="vkSubKey">Read from</label>
+      <select id="vkSubKey" class="wide" onchange="vk_choose_key('sub', this.value)" title="Key that <- reads"></select>
+    </div>
+    <div class="row" style="margin-top: 0">
+      <button class="btn btn-sm" onclick="vk_disp_keys()" title="Lists the keys in the server. Click one to read from it">Disp Keys</button>
+    </div>
+    <div class="vk-keys" id="vkKeys"></div>
+    <div class="sub" id="vkNote"></div>
+    <div class="row" style="justify-content: flex-end; margin-top: 0">
+      <button class="btn btn-primary" onclick="vk_close_settings()">Close</button>
+    </div>
+  </div>
+</div>
+
 <script>
 'use strict';
 
@@ -368,6 +432,8 @@ const I18N_JA = {
   "Restart the board (10400; sent with all servo commands 0). A P1 written is used after it only with EEPROM_SET 0, EEPROM_LOAD 1": "ボードを再起動（10400。全サーボの指令値を 0 にして送る）。書き込んだ P1 が再起動後に使われるのは EEPROM_SET 0、EEPROM_LOAD 1 のときだけ",
   "On: the servos go to the trim slider positions. Off: all servos free at once": "オン: サーボがトリムスライダーの位置へ動く。オフ: 全サーボを一斉に脱力",
   "Send 0 to all servos (trim sliders are kept)": "全サーボに 0 を送る（トリムスライダーはそのまま）",
+  "Shows the plus direction of the joint rotations in another window (wheel: zoom, drag: move)": "関節の回転のプラス方向の図を別のウィンドウに出す（ホイール: 拡大縮小、ドラッグ: 移動）",
+  "The browser blocked the Rotation Reference window. Allow pop-ups for this page and press it again.": "ブラウザが Rotation Reference のウィンドウを止めた。このページのポップアップを許可して、もう一度押す",
   "Move the servos back to the trim slider values": "サーボをトリムスライダーの値に戻す",
   "This PC's IP address is shown after Connect": "この PC の IP アドレスは Connect 後に表示される",
   "Enter the IP of the board and press Connect (the board shows it on its serial monitor at boot).": "ボードの IP を入力して Connect を押す（ボードは起動時にシリアルモニターに IP を表示する）。",
@@ -402,6 +468,25 @@ const I18N_JA = {
   "Not written: Chrome was not allowed to edit {0}.": "書き込んでいません: Chrome に {0} の編集が許可されませんでした。",
   "Wrote the trim, ID and direction into {0}.": "{0} にトリム・ID・回転方向を書き込みました。",
   "If the editor has config.h open, press Load Config there before saving, or it asks before overwriting this.": "エディタで config.h を開いているときは、保存する前にエディタで Load Config を押してください（押さずに保存すると、上書きしてよいか聞かれます）。",
+  "Writes the data sent to the board into the key of Write to, every frame (the same server and keys as Meridian_console.py)": "ボードに送るデータを、毎フレーム Write to のキーに書き込む（Meridian_console.py と同じサーバーとキー）",
+  "Reads the key of Read from every frame: its IMU, roll / pitch / yaw and joint angles are shown and sent to the board": "毎フレーム Read from のキーを読み、その IMU・roll / pitch / yaw・関節角度を表示してボードに送る",
+  "Server (Start / Reset / Shutdown) and keys, as the Valkey window of Meridian_console.py": "サーバー（Start / Reset / Shutdown）とキーの設定（Meridian_console.py の Valkey ウィンドウと同じ）",
+  "Starts the server on this PC (port 6379, memory only) and creates the keys of the list that do not exist yet": "この PC でサーバーを起動し（ポート 6379、データはメモリだけ）、一覧のキーのうちまだないものを作る",
+  "Deletes all keys of the server (FLUSHALL)": "サーバーのキーをすべて消す（FLUSHALL）",
+  "Stops the server": "サーバーを止める",
+  "Key that -> gets the data sent to the board": "-> がボードに送るデータを書き込むキー",
+  "Adds the key name to the lists of Write to and Read from": "キーの名前を Write to と Read from の一覧に足す",
+  "Removes the key selected in Write to from the lists (the data in the server stays)": "Write to で選んでいるキーを一覧から外す（サーバーのデータは残る）",
+  "Key that <- reads": "<- が読むキー",
+  "Lists the keys in the server. Click one to read from it": "サーバーにあるキーの一覧を出す。押すとそのキーを Read from にする",
+  "Delete all keys of the {0} server (FLUSHALL)? Other programs that use it lose their data too.": "{0} サーバーのキーをすべて消しますか（FLUSHALL）？ このサーバーを使うほかのプログラムのデータも消えます。",
+  "The helper is not running. Press Connect once (it starts the helper), then try again.": "ヘルパーが動いていません。一度 Connect を押して（ヘルパーが起動します）から、もう一度試してください。",
+  "Connecting to the helper...": "ヘルパーにつないでいます…",
+  "Starting {0}...": "{0} を起動しています…",
+  "Key names: 1-200 characters, no line breaks or control characters.": "キーの名前は 1〜200 文字で、改行や制御文字は使えません。",
+  "(no keys)": "（キーがありません）",
+  "{0} is off: press Start {0} in the settings (gear).": "{0} が止まっています。設定（歯車）の Start {0} を押してください。",
+  "The running helper is an older version without Valkey. Close the console and editor tabs, wait until the helper exits (about 15 minutes, or end editor_helper.py), then open the console again.": "動いているヘルパーは Valkey に対応していない古い版です。コンソールとエディタのタブを閉じて、ヘルパーが終わるのを待ってから（約 15 分。または editor_helper.py を終了）、コンソールを開き直してください。",
   /*I18N_JA_END*/
 };
 
@@ -513,7 +598,7 @@ const PROJECT_QUERY = `project=${encodeURIComponent(CONSOLE_DIR + 'Meridian_LITE
 const HELPER_LAUNCH_WAIT_MS = 20000;  // as in the editor: the first start after registering can take about 15 s on macOS
 const RECV_TIMEOUT_MS = 100;                             // sock.settimeout(0.1) of the Python version
 const IP_STORAGE_KEY = 'meridian_console_ip';
-const DEFAULT_IPS = { 0: '192.168.3.45', 1: '192.168.3.45', 2: '192.168.90.1' };  // board_ip.txt defaults
+const DEFAULT_IPS = { 0: '192.168.xxx.xxx', 1: '192.168.xxx.xxx', 2: '192.168.xxx.xxx' };  // placeholders (as board_ip.txt)
 
 // int16 of numpy: wraps like the Int16Array the board data comes in
 const i16 = a_v => (a_v << 16) >> 16;
@@ -818,6 +903,305 @@ function same_bytes(a_x, a_y) {
   return true;
 }
 
+// ---- Valkey (Windows: Garnet), as Meridian_console.py: the helper relays it (WebSocket /valkey) ----
+const VK_WS_URL = 'ws://127.0.0.1:22230/valkey';
+const VK_STORAGE_KEY = 'meridian_console_valkey';                  // key list and choices (this browser only)
+const VK_DEFAULT_KEYS = ['merikey_psclon_sub', 'merikey_psclon_pub'];  // _VALKEY_DEFAULT_KEYS of Meridian_console.py
+const VK_KEY_MAX = 200;                                             // VALKEY_KEY_MAX of the helper
+const VK_SUB_WAIT_MS = 200;     // a read without answer is asked again after this
+const VK_RETRY_MS = 3000;       // the helper connection is tried again while -> / <- / the settings need it
+const VK_BUFFER_MAX = 65536;    // -> skips a frame while the connection is this far behind
+const VK_OLD_HELPER_MSG = 'The running helper is an older version without Valkey. Close the console and editor tabs, ' +
+  'wait until the helper exits (about 15 minutes, or end editor_helper.py), then open the console again.';
+const vk = {
+  ws: null,
+  // Name until the helper tells it: Windows has no Valkey, Garnet is used instead
+  server: /win/i.test(navigator.userAgentData?.platform || navigator.platform || '') ? 'Garnet' : 'Valkey',
+  online: false,
+  pub: false, sub: false,          // -> / <- (off at every start of the page, as Meridian_console.py)
+  keys: [...VK_DEFAULT_KEYS], pub_key: VK_DEFAULT_KEYS[0], sub_key: VK_DEFAULT_KEYS[1],
+  sub_values: null,                // last 90 values read from sub_key (null: none yet / not 90 words)
+  sub_asked_at: 0,                 // performance.now() of the read in flight (0: none)
+  pub_error: null,
+  retry_timer: null,
+  settings_open: false,
+};
+
+function vk_load_settings() {
+  try {
+    const saved_tmp = JSON.parse(localStorage.getItem(VK_STORAGE_KEY) || 'null');
+    if (saved_tmp && Array.isArray(saved_tmp.keys)) {
+      vk.keys = saved_tmp.keys.filter(vk_key_ok);
+      vk.pub_key = vk.keys.includes(saved_tmp.pub_key) ? saved_tmp.pub_key : (vk.keys[0] || '');
+      vk.sub_key = vk.keys.includes(saved_tmp.sub_key) ? saved_tmp.sub_key : (vk.keys[1] || vk.keys[0] || '');
+    }
+  } catch (e) { /* storage blocked or broken: the default keys */ }
+}
+
+function vk_save_settings() {
+  try {
+    localStorage.setItem(VK_STORAGE_KEY, JSON.stringify({ keys: vk.keys, pub_key: vk.pub_key, sub_key: vk.sub_key }));
+  } catch (e) { /* private window: not remembered */ }
+}
+
+// Same rule as the helper (valkey_key_ok): 1-200 printable characters
+function vk_key_ok(a_key) {
+  return typeof a_key === 'string' && a_key.length > 0 && a_key.length <= VK_KEY_MAX && !/[\u0000-\u001f\u007f]/.test(a_key);
+}
+
+function vk_ws_open() { return vk.ws && vk.ws.readyState === WebSocket.OPEN; }
+function vk_send(a_msg) { if (vk_ws_open()) vk.ws.send(JSON.stringify(a_msg)); }
+
+// The helper connection is kept only while -> / <- or the settings use it (the helper exits when idle)
+function vk_needed() { return vk.pub || vk.sub || vk.settings_open; }
+
+async function vk_connect() {
+  if (vk.ws || !vk_needed()) return;
+  clearTimeout(vk.retry_timer);
+  if (!helper_token) await load_helper_token();
+  if (vk.ws || !vk_needed()) return;
+  vk_note('Connecting to the helper...');
+  const ws_tmp = new WebSocket(with_helper_token(VK_WS_URL));
+  vk.ws = ws_tmp;
+  let opened_tmp = false;
+  ws_tmp.onopen = () => { opened_tmp = true; vk_note(''); vk_send({ op: 'status' }); };
+  ws_tmp.onmessage = a_event => vk_on_message(JSON.parse(a_event.data));
+  ws_tmp.onclose = () => {
+    if (vk.ws !== ws_tmp) return;
+    vk.ws = null;
+    vk.online = false;
+    vk.sub_values = null;
+    vk.sub_asked_at = 0;
+    vk_show_state();
+    if (!opened_tmp) {
+      // A helper that answers but refused /valkey is an older one (started before this page was updated)
+      helper_alive().then(a_alive => {
+        if (vk.ws) return;
+        vk_note(a_alive ? VK_OLD_HELPER_MSG : 'The helper is not running. Press Connect once (it starts the helper), then try again.', true);
+      });
+    }
+    if (vk_needed()) vk.retry_timer = setTimeout(vk_connect, VK_RETRY_MS);
+  };
+}
+
+function vk_disconnect_if_idle() {
+  if (vk_needed()) return;
+  clearTimeout(vk.retry_timer);
+  if (vk.ws) {
+    const ws_tmp = vk.ws;
+    vk.ws = null;
+    ws_tmp.close();
+  }
+  vk.online = false;
+  vk_show_state();
+}
+
+function vk_on_message(a_msg) {
+  if (a_msg.type === 'hello') {
+    vk.server = a_msg.server || vk.server;
+    vk_show_names();
+  } else if (a_msg.type === 'status') {
+    vk.online = !!a_msg.online;
+  } else if (a_msg.type === 'sub') {
+    if (a_msg.key === vk.sub_key) {
+      vk.sub_values = Array.isArray(a_msg.values) && a_msg.values.length === MSG_SIZE ? a_msg.values : null;
+    }
+    vk.sub_asked_at = 0;
+  } else if (a_msg.type === 'pub') {
+    vk.pub_error = a_msg.ok ? null : a_msg.error;
+    if (!a_msg.ok) console.log(`-> ${vk.server}: ${a_msg.error}`);
+  } else if (a_msg.type === 'keys') {
+    vk_show_keys(a_msg.keys);
+  } else if (['start', 'reset', 'shutdown'].includes(a_msg.type)) {
+    vk_note(a_msg.message || '', a_msg.ok === false);
+    if ('online' in a_msg) vk.online = !!a_msg.online;
+    if (a_msg.type === 'reset' && document.getElementById('vkKeys').childElementCount) vk_send({ op: 'keys' });
+  } else if (a_msg.ok === false) {
+    vk_note(a_msg.message || '', true);
+    if ('online' in a_msg) vk.online = !!a_msg.online;
+  }
+  vk_show_state();
+}
+
+// The server state, every second while the helper connection is open (the status line of Meridian_console.py)
+setInterval(() => { if (vk_ws_open()) vk_send({ op: 'status' }); }, 1000);
+
+// [5-1-4] of Meridian_console.py (fetch_redis_data): the received data gets the IMU (2-7), roll / pitch / yaw (12-14)
+// and the joint angles (odd 21-79) of the key, x100; the checksum is made again. The next read is asked at once,
+// so the values are those of the last answer (one frame behind)
+function vk_apply_sub(a_r) {
+  if (!vk.sub) return;
+  const v_tmp = vk.sub_values;
+  if (v_tmp) {
+    for (let i = 2; i < 8; i++) a_r[i] = Math.trunc(v_tmp[i] * 100);
+    for (let i = 12; i < 15; i++) a_r[i] = Math.trunc(v_tmp[i] * 100);
+    for (let i = 21; i < 81; i += 2) a_r[i] = Math.trunc(v_tmp[i] * 100);
+    a_r[MSG_CKSM] = cksm_of(a_r);
+  }
+  const now_tmp = performance.now();
+  if (vk_ws_open() && (!vk.sub_asked_at || now_tmp - vk.sub_asked_at > VK_SUB_WAIT_MS)) {
+    vk.sub_asked_at = now_tmp;
+    vk_send({ op: 'sub', key: vk.sub_key });
+  }
+}
+
+// send_redis_data of Meridian_console.py: the data sent / 100, the checksum as it is
+function vk_publish(a_s) {
+  if (!vk.pub || !vk_ws_open() || !vk_key_ok(vk.pub_key) || vk.ws.bufferedAmount > VK_BUFFER_MAX) return;
+  const values_tmp = Array.from(a_s.subarray(0, MSG_SIZE - 1), a_v => a_v / 100);
+  values_tmp.push(a_s[MSG_CKSM]);
+  vk_send({ op: 'pub', key: vk.pub_key, values: values_tmp });
+}
+
+function vk_set_pub(a_on) {
+  vk.pub = a_on;
+  if (a_on) vk_connect(); else vk_disconnect_if_idle();
+}
+
+function vk_set_sub(a_on) {
+  vk.sub = a_on;
+  vk.sub_values = null;
+  vk.sub_asked_at = 0;
+  if (a_on) vk_connect(); else vk_disconnect_if_idle();
+}
+
+function vk_show_names() {
+  document.querySelectorAll('.vk-name').forEach(a_el => { a_el.textContent = vk.server; });
+  document.querySelector('.gear-btn').setAttribute('aria-label', `${vk.server} settings`);
+}
+
+function vk_show_state() {
+  for (const id_tmp of ['vkState', 'vkStateModal']) {
+    const el_tmp = document.getElementById(id_tmp);
+    el_tmp.textContent = vk.online ? 'Server On' : 'Server Off';
+    el_tmp.classList.toggle('on', vk.online);
+    el_tmp.title = (vk.pub || vk.sub) && !vk.online && vk_ws_open() ? tr('{0} is off: press Start {0} in the settings (gear).', vk.server) : '';
+  }
+}
+
+function vk_note(a_text, a_err = false) {
+  const el_tmp = document.getElementById('vkNote');
+  el_tmp.textContent = tr(a_text);
+  el_tmp.classList.toggle('err', a_err);
+}
+
+function vk_fill_selects() {
+  for (const [id_tmp, value_tmp] of [['vkPubKey', vk.pub_key], ['vkSubKey', vk.sub_key]]) {
+    const sel_tmp = document.getElementById(id_tmp);
+    sel_tmp.replaceChildren(...vk.keys.map(a_k => new Option(a_k, a_k)));
+    sel_tmp.value = value_tmp;
+  }
+}
+
+function vk_open_settings() {
+  vk.settings_open = true;
+  vk_fill_selects();
+  vk_show_state();
+  document.getElementById('vkModal').classList.add('open');
+  vk_connect();
+}
+
+function vk_close_settings() {
+  vk.settings_open = false;
+  document.getElementById('vkModal').classList.remove('open');
+  document.getElementById('vkKeys').replaceChildren();
+  vk_disconnect_if_idle();
+}
+
+function vk_choose_key(a_which, a_key) {
+  if (a_which === 'pub') vk.pub_key = a_key;
+  else {
+    vk.sub_key = a_key;
+    vk.sub_values = null;  // the values of the other key are not used any more
+    vk.sub_asked_at = 0;
+  }
+  vk_save_settings();
+}
+
+// Add: the key goes into both lists (valkey_key_add of Meridian_console.py)
+function vk_key_add() {
+  const input_tmp = document.getElementById('vkKeyInput');
+  const key_tmp = input_tmp.value.trim();
+  if (!key_tmp) return;
+  if (!vk_key_ok(key_tmp)) {
+    vk_note('Key names: 1-200 characters, no line breaks or control characters.', true);
+    return;
+  }
+  if (!vk.keys.includes(key_tmp)) {
+    vk.keys.push(key_tmp);
+    if (!vk.pub_key) vk.pub_key = key_tmp;
+    if (!vk.sub_key) vk.sub_key = key_tmp;
+    vk_save_settings();
+    vk_fill_selects();
+  }
+  input_tmp.value = '';
+  vk_note('');
+}
+
+// Del: the key of Write to leaves both lists (valkey_key_del of Meridian_console.py)
+function vk_key_del() {
+  const key_tmp = vk.pub_key;
+  if (!vk.keys.includes(key_tmp)) return;
+  vk.keys = vk.keys.filter(a_k => a_k !== key_tmp);
+  vk.pub_key = vk.keys[0] || '';
+  if (vk.sub_key === key_tmp) vk_choose_key('sub', vk.keys[1] || vk.keys[0] || '');
+  vk_save_settings();
+  vk_fill_selects();
+}
+
+function vk_server_op(a_op) {
+  if (!vk_ws_open()) {
+    vk_note('The helper is not running. Press Connect once (it starts the helper), then try again.', true);
+    vk_connect();
+    return;
+  }
+  if (a_op === 'start') vk_note(tr('Starting {0}...', vk.server));
+  vk_send(a_op === 'start' ? { op: 'start', keys: vk.keys } : { op: a_op });
+}
+
+function vk_reset() {
+  if (!vk_ws_open()) {
+    vk_server_op('reset');
+    return;
+  }
+  if (confirm(tr('Delete all keys of the {0} server (FLUSHALL)? Other programs that use it lose their data too.', vk.server))) {
+    vk_server_op('reset');
+  }
+}
+
+// Disp Keys: the keys in the server; a click makes one the Read from key (added to the list if needed)
+function vk_disp_keys() {
+  if (!vk_ws_open()) {
+    vk_server_op('keys');
+    return;
+  }
+  vk_send({ op: 'keys' });
+}
+
+function vk_show_keys(a_keys) {
+  const box_tmp = document.getElementById('vkKeys');
+  if (!a_keys.length) {
+    const none_tmp = document.createElement('span');
+    none_tmp.className = 'sub';
+    none_tmp.textContent = tr('(no keys)');
+    box_tmp.replaceChildren(none_tmp);
+    return;
+  }
+  box_tmp.replaceChildren(...a_keys.map(a_k => {
+    const btn_tmp = document.createElement('button');
+    btn_tmp.type = 'button';
+    btn_tmp.className = 'btn btn-sm';
+    btn_tmp.textContent = a_k;
+    btn_tmp.onclick = () => {
+      if (!vk_key_ok(a_k)) return;
+      if (!vk.keys.includes(a_k)) vk.keys.push(a_k);
+      vk_choose_key('sub', a_k);
+      vk_fill_selects();
+    };
+    return btn_tmp;
+  }));
+}
+
 // ---- Frame processing: meridian_loop() of the Python version ----
 function on_board_pkt(a_bytes) {
 // [ 1-1 ] : go on only when the data differs from the last one
@@ -978,6 +1362,9 @@ function on_board_pkt(a_bytes) {
       }
     }
 
+// [ 5-1-4 ] : <- Valkey: IMU, roll / pitch / yaw and joint angles of the Read from key into the received data
+    vk_apply_sub(r);
+
 // [ 5-2 ] : Home: all servo positions to 0
     if (mrd.flag_servo_home > 0) {
       for (let i = 0; i < MRD_SERVO_SLOTS; i++) {
@@ -1003,6 +1390,13 @@ function on_board_pkt(a_bytes) {
 
 // [ 5-4 ] : servo power flags
     for (let i = 20; i < 80; i += 2) s[i] = mrd.flag_servo_power > 0 ? 1 : 0;
+
+// [ 5-4b ] : <- Valkey: the values read go to the board (not the power flags of the even words)
+    if (vk.sub) {
+      for (let i = 2; i < 8; i++) s[i] = r[i];
+      for (let i = 12; i < 15; i++) s[i] = r[i];
+      for (let i = 21; i < 81; i += 2) s[i] = r[i];
+    }
 
 // [ 5-5 ] : buttons of the Button Input panel
     s[15] = i16(mrd.pad_button_panel_short);
@@ -1054,6 +1448,7 @@ function on_board_pkt(a_bytes) {
 
 // [ 6-1 ] : send, and the frequency of the last ~0.5 s
   send_to_board(s);
+  vk_publish(s);  // -> Valkey: the data sent, into the Write to key
   const now_tmp = performance.now() / 1000;
   if (mrd.hz_t0 === 0) {
     mrd.hz_t0 = now_tmp;
@@ -1323,6 +1718,25 @@ function close_trim_window() {
   document.getElementById('trimWindow').classList.remove('open');
 }
 
+// [Rotation Reference] The figure of the joint rotations in its own window (docs/images/rotation_viewer.html,
+// zoom and move there). Pressed again while open: brings it to the front. Closed with this page
+const ROT_VIEWER_URL = 'docs/images/rotation_viewer.html';
+const ROT_VIEWER_W = 960;                          // first size: the image (2406 x 1498) fitted + the button row
+const ROT_VIEWER_H = Math.round(ROT_VIEWER_W * 1498 / 2406) + 44;
+let rotation_viewer = null;
+function open_rotation_reference() {
+  if (rotation_viewer && !rotation_viewer.closed) {
+    rotation_viewer.focus();
+    return;
+  }
+  rotation_viewer = window.open(ROT_VIEWER_URL, 'meridian_rotation_reference',
+    `popup,width=${ROT_VIEWER_W},height=${ROT_VIEWER_H}`);
+  if (!rotation_viewer) set_trim_note(tr('The browser blocked the Rotation Reference window. Allow pop-ups for this page and press it again.'), 'err');
+}
+window.addEventListener('pagehide', () => {
+  if (rotation_viewer && !rotation_viewer.closed) rotation_viewer.close();
+});
+
 // [Torque switch] Off frees all servos at once. On sends them to the trim slider positions
 // (the board limits the change per frame to SERVO_STEP_MAX)
 function set_trim_torque(a_on) {
@@ -1414,7 +1828,7 @@ function save_trimdata_to_eeprom() {
         if (!mrd.servo_direction[key_tmp]) settings_tmp |= 0x100;            // bit8: 1 = normal, 0 = reverse
         a_special[orig_tmp + i * 2] = i16(settings_tmp);
         const trim_tmp = mrd.flag_trim_window_open ? get_trim_slider(key_tmp) : 0;
-        if (mrd.flag_trim_window_open) a_special[orig_tmp + 1 + i * 2] = Math.round(trim_tmp * 100);  // trunc was 0.01 deg off
+        if (mrd.flag_trim_window_open) a_special[orig_tmp + 1 + i * 2] = Math.round(trim_tmp * 100);  // round, not trunc (trunc is 0.01 deg off)
         sent_tmp[orig_tmp + i * 2] = a_special[orig_tmp + i * 2];
         sent_tmp[orig_tmp + 1 + i * 2] = a_special[orig_tmp + 1 + i * 2];
         values_tmp.push(`${key_tmp} ${trim_tmp.toFixed(2)}`);
@@ -2244,6 +2658,9 @@ build_axis_monitor();
 build_panels();
 build_trim_window();
 build_eeprom_panel();
+vk_load_settings();
+vk_show_names();
+vk_show_state();
 document.getElementById('netMode').value = String(load_ip_table().mode);
 show_mode_ip();
 if (PAGE_PARAMS.has('board_ip')) {
